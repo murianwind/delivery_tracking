@@ -54,10 +54,12 @@ pip install -r requirements.txt
 - `setup.py`: 플러그인 설정(메뉴, DB 사용 등)
 - `mod_basic.py`: 메인 모듈(설정, 목록, 스케줄러, 알림 전송)
 - `carriers.py`: 택배사별 조회 로직(요약·상세 조회, 정규식 파싱)
+- `text_utils.py`: 조회 결과 문자열 처리(FlaskFarm 비의존 순수 함수)
 - `model.py`: 데이터베이스 모델
 - `templates/`: 웹 인터페이스 템플릿
 - `static/`: 정적 파일(`manifest.json`, 아이콘)
 - `requirements.txt`: 필요한 패키지 목록
+- `tests/`: 단위 테스트 (`python -m unittest discover -s tests`)
 
 ## 버전
 
