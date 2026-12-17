@@ -1,4 +1,4 @@
-"""설정 파일 점검: info.yaml, static/manifest.json, 매니페스트가 가리키는 아이콘.
+"""설정 파일 점검: info.yaml, static/manifest.json, 매니페스트가 가리키는 아이콘(필수).
 
 저장소 루트에서 실행한다: python .github/scripts/check_config.py [루트 경로]
 문제가 있으면 한 줄씩 출력하고 종료 코드 1로 끝난다.
@@ -40,12 +40,17 @@ def load_manifest(root):
 
 
 def check_icons(root, manifest, package_name):
-    """manifest 의 icons 가 가리키는 파일이 static/ 아래에 실제로 있는지 확인한다."""
+    """manifest 의 icons 가 비어 있지 않은 리스트이고, 가리키는 파일이 실제로 있는지 확인한다."""
+    icons = manifest.get("icons")
+    if not isinstance(icons, list) or not icons:
+        return ["static/manifest.json 의 'icons' 가 없거나 비어 있습니다 (1개 이상의 리스트가 필요합니다)"]
     errors = []
     prefix = f"/{package_name}/"
-    for icon in manifest.get("icons", []):
-        src = icon.get("src", "")
-        if not src.startswith(prefix):
+    for i, icon in enumerate(icons):
+        src = icon.get("src") if isinstance(icon, dict) else None
+        if not isinstance(src, str):
+            errors.append(f"icons[{i}] 가 문자열 'src' 를 가진 객체가 아닙니다")
+        elif not src.startswith(prefix):
             errors.append(f"아이콘 경로가 '{prefix}' 로 시작하지 않습니다: {src!r}")
         elif not (root / src[len(prefix):]).is_file():
             errors.append(f"아이콘 파일이 없습니다: {src[len(prefix):]}")
@@ -56,7 +61,7 @@ def check(root):
     info, errors = load_info(root)
     manifest, manifest_errors = load_manifest(root)
     errors += manifest_errors
-    if manifest and info.get("package_name"):
+    if not manifest_errors and info.get("package_name"):
         errors += check_icons(root, manifest, info["package_name"])
     return errors
 
