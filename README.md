@@ -42,7 +42,7 @@ pip install -r requirements.txt
 
 - Murian
 
-원작: dbswnschl 님의 delivery_tracking 프로젝트를 기반으로 개선·유지보수하고 있습니다.
+원작: [dbswnschl](https://github.com/dbswnschl/delivery_tracking) 님의 delivery_tracking 프로젝트를 기반으로 개선·유지보수하고 있습니다.
 
 ## 라이센스
 
