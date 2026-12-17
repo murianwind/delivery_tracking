@@ -3,6 +3,7 @@
 실행: python -m unittest discover -s .github/scripts -p "test_*.py" -v
 """
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,9 +22,10 @@ VALID_MANIFEST = {
 
 class CheckConfigTest(unittest.TestCase):
     def make_repo(self, info=VALID_INFO, manifest=VALID_MANIFEST, files=("static/icon_256.png",)):
-        root = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
-        (root / "static").mkdir()
+        outer = Path(tempfile.mkdtemp())  # root 의 바깥(형제) 파일을 만들 수 있도록 한 단계 더 감싼다
+        self.addCleanup(shutil.rmtree, outer, ignore_errors=True)
+        root = outer / "repo"
+        (root / "static").mkdir(parents=True)
         if info is not None:
             (root / "info.yaml").write_text(info, encoding="utf-8")
         if manifest is not None:
@@ -91,6 +93,16 @@ class CheckConfigTest(unittest.TestCase):
     def test_given_icon_path_without_package_prefix_then_error(self):
         m = {"icons": [{"src": "/static/icon_256.png"}]}
         self.assertOneError(self.errors(manifest=m), "/pkg/")
+
+    def test_given_icon_path_escapes_repo_then_error_even_if_target_exists(self):
+        root = self.make_repo(manifest={"icons": [{"src": "/pkg/../outside.png"}]})
+        (root.parent / "outside.png").write_bytes(b"png")
+        errs = check_config.check(root)
+        self.assertOneError(errs, "저장소 밖")
+
+    def test_given_icon_path_with_dotdot_staying_inside_repo_then_ok(self):
+        m = {"icons": [{"src": "/pkg/static/../static/icon_256.png"}]}
+        self.assertEqual(self.errors(manifest=m), [])
 
     def test_given_two_icons_one_missing_then_only_missing_one_reported(self):
         m = {"icons": [{"src": "/pkg/static/icon_256.png"}, {"src": "/pkg/static/icon_512.png"}]}

@@ -52,8 +52,13 @@ def check_icons(root, manifest, package_name):
             errors.append(f"icons[{i}] 가 문자열 'src' 를 가진 객체가 아닙니다")
         elif not src.startswith(prefix):
             errors.append(f"아이콘 경로가 '{prefix}' 로 시작하지 않습니다: {src!r}")
-        elif not (root / src[len(prefix):]).is_file():
-            errors.append(f"아이콘 파일이 없습니다: {src[len(prefix):]}")
+        else:
+            rel = src[len(prefix):]
+            target = (root / rel).resolve()
+            if not target.is_relative_to(root.resolve()):
+                errors.append(f"아이콘 경로가 저장소 밖을 가리킵니다: {src!r}")
+            elif not target.is_file():
+                errors.append(f"아이콘 파일이 없습니다: {rel}")
     return errors
 
 
