@@ -1,6 +1,6 @@
 {   "$schema": "https://json.schemastore.org/web-manifest-combined.json",
     "display": "fullscreen",
-    "start_url": "https://dbswnschl.synology.me/delivery_tracking/",
+    "start_url": "/delivery_tracking/",
     "name": "Delivery Tracking",
     "short_name": "Delivery Tracking",
     "theme_color" : "#3367D6",

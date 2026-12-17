@@ -23,7 +23,7 @@
 
 1. 리포지토리 클론
 ```bash
-git clone https://github.com/dbswnschl/delivery_tracking.git
+git clone https://github.com/murianwind/delivery_tracking.git
 ```
 
 2. 필요한 패키지 설치
@@ -40,11 +40,13 @@ pip install -r requirements.txt
 
 ## 개발자
 
-- dbswnschl
+- murianwind
+
+원작: dbswnschl 님의 delivery_tracking 프로젝트를 기반으로 개선·유지보수하고 있습니다.
 
 ## 라이센스
 
-이 프로젝트는 오픈 소스로 제공됩니다.
+이 프로젝트는 Apache License 2.0으로 배포됩니다. 자세한 내용은 [LICENSE](LICENSE)를 참고하세요.
 
 ## 프로젝트 구조
 
