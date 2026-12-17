@@ -1,6 +1,7 @@
 from .setup import *
 from .model import ModelItem
 from .carriers import CARRIERS
+from .text_utils import first_nonblank
 import cloudscraper
 import re
 import traceback
@@ -124,7 +125,7 @@ class ModuleBasic(PluginModuleBase):
                                 'site_name': site_name,
                                 'title': item_name,
                                 'track_no': track_no,
-                                'status': tracking.get('tracking_status') or info.get('status') or '상태정보없음',
+                                'status': first_nonblank(tracking.get('tracking_status'), info.get('status'), default='상태정보없음'),
                                 'datetime': info.get('datetime') or tracking.get('datetime') or datetime.now().strftime('%Y-%m-%d %H:%M'),
                                 'tracking_location': tracking.get('tracking_location') or ''
                             }
