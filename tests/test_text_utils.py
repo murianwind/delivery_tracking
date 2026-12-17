@@ -52,6 +52,14 @@ class FirstNonblankTest(unittest.TestCase):
     def test_given_nbsp_character_only_then_none(self):
         self.assertIsNone(first_nonblank("\u00a0"))
 
+    def test_given_numeric_entity_spaces_only_then_none(self):
+        for blank in ("&#32;", "&#x20;", "&#160;", "&#xA0;", "&#32;&#160;", "&nbsp;&nbsp;"):
+            with self.subTest(blank=blank):
+                self.assertIsNone(first_nonblank(blank))
+
+    def test_given_numeric_entity_space_before_words_then_unchanged(self):
+        self.assertEqual(first_nonblank("&#32;배송중"), "&#32;배송중")
+
     def test_given_all_blank_then_none(self):
         self.assertIsNone(first_nonblank(None, "", " ", "&nbsp;"))
 
