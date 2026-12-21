@@ -1,6 +1,7 @@
 from .setup import *
 from sqlalchemy import and_, desc, func, not_, or_
 from datetime import datetime
+from .text_utils import STATUS_UNKNOWN, is_delivered, parse_datetime
 class ModelItem(ModelBase):
     P = P
     __tablename__ = 'delivery_tracking'
@@ -23,12 +24,12 @@ class ModelItem(ModelBase):
     def update(cls, data):
         ret = {}
 
-        if 'datetime' in data:
-            if type(data['datetime']) == str:
-                try:
-                    data['datetime'] = datetime.strptime(data['datetime'], '%Y-%m-%d %H:%M:%S')
-                except Exception as e:
-                    data['datetime'] = datetime.strptime(data['datetime'], '%Y-%m-%d %H:%M')
+        if isinstance(data.get('datetime'), str):
+            raw = data['datetime']
+            data['datetime'] = parse_datetime(raw, ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'))
+            if data['datetime'] is None:
+                # 시간만 못 읽은 경우에도 상태 갱신은 진행하고, 시간은 비워 둔다.
+                P.logger.warning(f'시간 형식을 해석하지 못했습니다: {raw!r} (track_no={data.get("track_no")})')
 
         if 'id' in data:
             already_item = cls.get_by_id(data['id'])
@@ -50,7 +51,10 @@ class ModelItem(ModelBase):
 
         if already_item:
             db_item = already_item[0]
-            is_terminal = ('완료' in data['status']) or ('고객님께 물품을 전달' in data['status'])
+            # 이번 조회에서 상태 문구를 얻지 못했으면(일시 오류 등) 이미 알고 있는 상태를 덮어쓰지 않는다.
+            if data['status'] == STATUS_UNKNOWN:
+                return {'code': 'skip'}
+            is_terminal = is_delivered(data['status'])
 
             if is_terminal:
                 # 이미 완료 처리(알림까지 발송)된 건이면 재알림하지 않는다.
@@ -59,6 +63,7 @@ class ModelItem(ModelBase):
                 # 1) 상태변경 알림 -> 2) 다음 폴링에서 완료 알림 이 두 번 발송되는 문제가 있었다.
                 # 완료 문구가 감지되면(이전 상태와 같은지 여부와 무관하게) 즉시 완료 처리한다.
                 if db_item.alarm_status and db_item.status == data['status']:
+                    cls._fill_missing_time(db_item, data)
                     return {'code': 'skip'}
 
                 db_item.site_name = data['site_name']
@@ -84,6 +89,7 @@ class ModelItem(ModelBase):
                 return {'code': 'remove', 'title': db_item.title}
 
             if db_item.status == data['status']:
+                cls._fill_missing_time(db_item, data)
                 return {'code' : 'skip'}
 
             db_item.site_name = data['site_name']
@@ -112,6 +118,13 @@ class ModelItem(ModelBase):
             ret['code'] = 'insert'
             ret['title'] = db_item.title
         return ret
+
+    @staticmethod
+    def _fill_missing_time(db_item, data):
+        """상태는 같지만 저장된 시간이 비어 있고 이번에 시간을 얻었으면 시간만 채운다(알림 없음)."""
+        if db_item.datetime is None and data.get('datetime'):
+            db_item.datetime = data['datetime']
+            db_item.save()
 
     @classmethod
     def mark_complete(cls, id):

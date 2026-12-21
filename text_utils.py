@@ -1,6 +1,11 @@
 """택배 조회 결과 문자열을 다루는 순수 함수 모음 (FlaskFarm에 의존하지 않는다)."""
 import html
+import re
 import string
+from datetime import datetime
+
+# 상태 문구를 얻지 못한 항목에 표시하는 값
+STATUS_UNKNOWN = "상태정보없음"
 
 
 def first_nonblank(*values, default=None):
@@ -15,6 +20,42 @@ def first_nonblank(*values, default=None):
         if isinstance(value, str) and html.unescape(value).strip():
             return value
     return default
+
+
+def parse_datetime(text, formats):
+    """text 를 formats 중 처음 맞는 형식으로 읽어 datetime 으로 돌려준다. 맞는 형식이 없으면 None."""
+    for time_format in formats:
+        try:
+            return datetime.strptime(text, time_format)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+# 배송이 끝났다는 뜻의 문구(공백·태그를 지운 뒤 비교). '집화완료', '상차완료', '접수완료' 처럼
+# 중간 단계에도 '완료'가 들어가므로 '완료' 한 단어만으로는 판정하지 않는다.
+DELIVERED_PHRASES = ("배송완료", "배달완료", "배송이완료", "배달이완료", "고객님께물품을전달")
+
+
+def is_delivered(status):
+    """택배사 상태 문구가 배송 완료를 뜻하면 True."""
+    if not isinstance(status, str):
+        return False
+    compact = re.sub(r"\s+", "", re.sub(r"<[^>]*>", "", html.unescape(status)))
+    return any(phrase in compact for phrase in DELIVERED_PHRASES)
+
+
+def has_content(result):
+    """조회 결과(dict)에 실제 값이 하나라도 있으면 True. 빈 문자열·공백·None 만 있으면 False."""
+    if not isinstance(result, dict):
+        return False
+    for value in result.values():
+        if isinstance(value, str):
+            if first_nonblank(value) is not None:
+                return True
+        elif value is not None:
+            return True
+    return False
 
 
 def format_message(template, data):

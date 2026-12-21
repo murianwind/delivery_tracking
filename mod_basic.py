@@ -1,12 +1,11 @@
 from .setup import *
 from .model import ModelItem
 from .carriers import CARRIERS
-from .text_utils import first_nonblank, format_message
+from .text_utils import STATUS_UNKNOWN, first_nonblank, format_message
 import cloudscraper
 import re
 import traceback
 from tool import ToolNotify
-from datetime import datetime
 
 
 # 알림 종류(model.update()의 code) -> (사용자 템플릿 설정 키, 기본 문구 머리말)
@@ -136,8 +135,9 @@ class ModuleBasic(PluginModuleBase):
                                 'site_name': site_name,
                                 'title': item_name,
                                 'track_no': track_no,
-                                'status': first_nonblank(tracking.get('tracking_status'), info.get('status'), default='상태정보없음'),
-                                'datetime': info.get('datetime') or tracking.get('datetime') or datetime.now().strftime('%Y-%m-%d %H:%M'),
+                                'status': first_nonblank(tracking.get('tracking_status'), info.get('status'), default=STATUS_UNKNOWN),
+                                # 시간을 얻지 못하면 현재 시각으로 채우지 않고 비워 둔다.
+                                'datetime': info.get('datetime') or tracking.get('datetime'),
                                 'tracking_location': tracking.get('tracking_location') or ''
                             }
                             update_result = self.web_list_model.update(update_data)
@@ -161,7 +161,8 @@ class ModuleBasic(PluginModuleBase):
         # model.update()가 돌려준(사용자가 이름을 변경했다면 그 이름이 반영된) 제목을 우선 사용한다.
         # 그렇지 않으면 항상 스크래핑 시점의 원본 품목명이 알림에 쓰여, 사용자가 목록에서
         # 이름을 바꿔도 디스코드 메시지에는 반영되지 않는 문제가 있었다.
-        display_data = dict(update_data)
+        # 값이 없는 칸(시간 등)은 알림에 'None' 대신 빈 칸으로 넣는다.
+        display_data = {key: ('' if value is None else value) for key, value in update_data.items()}
         if isinstance(update_result, dict) and update_result.get('title'):
             display_data['title'] = update_result['title']
 
