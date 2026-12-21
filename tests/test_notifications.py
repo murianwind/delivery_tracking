@@ -5,6 +5,7 @@ FlaskFarm 대신 tests/flaskfarm_stub.py 의 가짜 객체로 mod_basic 을 불�
 """
 import sys
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -54,6 +55,17 @@ class NotificationTemplateTest(unittest.TestCase):
         module = load("alarm_message_template", "{title}")
         module.process_discord_data(UPDATE, {"code": "update", "title": "새 이름"})
         self.assertEqual(flaskfarm_stub.FakeToolNotify.sent, ["새 이름"])
+
+    def test_given_datetime_object_then_template_fills_time(self):
+        # 실제 흐름에서는 model.update()가 datetime 문자열을 datetime 객체로 바꾼 뒤 알린다.
+        data = dict(UPDATE, datetime=datetime(2026, 12, 20, 15, 30))
+        for template, expected in (("{datetime}", "2026-12-20 15:30:00"),
+                                   ("{datetime:%m/%d %H:%M}", "12/20 15:30")):
+            with self.subTest(template=template):
+                module = load("alarm_message_template", template)
+                with self.assertNoLogs(flaskfarm_stub.LOGGER_NAME, "WARNING"):
+                    module.process_discord_data(data, {"code": "update", "title": "운동화"})
+                self.assertEqual(flaskfarm_stub.FakeToolNotify.sent, [expected])
 
     def test_given_skip_then_nothing_is_sent(self):
         module = load()

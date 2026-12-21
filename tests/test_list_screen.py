@@ -18,14 +18,23 @@ HARNESS = r"""
 const vm = require('vm');
 const fs = require('fs');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-const out = {html: ''};
-const element = {ready() {}, html(s) { out.html = s; }, val() {}, data() {}, on() {}};
+const out = {html: '', prompts: [], alerts: [], commands: [], reloaded: false};
+const handlers = {};
+const element = {ready() {}, html(s) { out.html = s; }, val() {},
+                 on(event, selector, fn) { handlers[selector] = fn; }};
 const sandbox = {
   console: {log() {}},
   document: {},
-  $: () => element,
+  location: {reload() { out.reloaded = true; }},
+  $: (target) => (target && target.fakeData) ? {data: (k) => target.fakeData[k]} : element,
+  prompt: (message, value) => { out.prompts.push(value); return input.prompt_answer; },
+  confirm: () => true,
+  alert: (message) => { out.alerts.push(message); },
   globalRequestSearch() {},
-  globalSendCommand() {},
+  globalSendCommand(command, arg1, arg2, callback) {
+    out.commands.push([command, arg1, arg2]);
+    callback(input.command_response);
+  },
   j_row_start: () => '<div class="row">',
   j_row_end: () => '</div>',
   j_hr: () => '<hr>',
@@ -38,18 +47,26 @@ const sandbox = {
 vm.createContext(sandbox);
 vm.runInContext(input.script, sandbox);
 vm.runInContext('make_list(' + JSON.stringify(input.items) + ')', sandbox);
-process.stdout.write(out.html);
+if (input.click) {
+  handlers[input.click.selector].call({fakeData: {id: input.click.id}});
+}
+process.stdout.write(JSON.stringify(out));
 """
 
 
-def render(items):
+def run(items, click=None, prompt_answer=None, command_response=None):
     text = TEMPLATE.read_text(encoding="utf-8")
     script = re.search(r'<script type="text/javascript">(.*?)</script>', text, re.S).group(1)
     script = re.sub(r"\{\{.*?\}\}", "", script)
-    payload = json.dumps({"script": script, "items": items})
+    payload = json.dumps({"script": script, "items": items, "click": click,
+                          "prompt_answer": prompt_answer, "command_response": command_response})
     result = subprocess.run(["node", "-e", HARNESS], input=payload, capture_output=True,
                             text=True, check=True, timeout=30)
-    return result.stdout
+    return json.loads(result.stdout)
+
+
+def render(items):
+    return run(items)["html"]
 
 
 def item(**overrides):
@@ -85,6 +102,39 @@ class ListScreenEscapeTest(unittest.TestCase):
         html = render([item(id=1, title="첫째"), item(id=2, title="둘째")])
         self.assertIn("첫째", html)
         self.assertIn("둘째", html)
+
+
+@unittest.skipUnless(shutil.which("node"), "node 가 없어 목록 화면 테스트를 건너뜁니다")
+class ListScreenCommandTest(unittest.TestCase):
+    def test_given_title_with_markup_when_rename_clicked_then_prompt_shows_original_title(self):
+        title = 'A&B "따옴표" <b>'
+        out = run([item(id=7, title=title)], click={"selector": "#nameChangeBtn", "id": 7})
+        self.assertEqual(out["prompts"], [title])
+        self.assertEqual(out["commands"], [])
+
+    def test_given_new_name_when_rename_succeeds_then_reloads(self):
+        out = run([item(id=7)], click={"selector": "#nameChangeBtn", "id": 7},
+                  prompt_answer="새 이름", command_response={"ret": "success"})
+        self.assertEqual(out["commands"], [["rename", 7, "새 이름"]])
+        self.assertTrue(out["reloaded"])
+        self.assertEqual(out["alerts"], [])
+
+    def test_given_missing_item_when_rename_fails_then_shows_message_without_reload(self):
+        out = run([item(id=7)], click={"selector": "#nameChangeBtn", "id": 7},
+                  prompt_answer="새 이름", command_response={"ret": "error", "msg": "대상을 찾을 수 없습니다."})
+        self.assertEqual(out["alerts"], ["대상을 찾을 수 없습니다."])
+        self.assertFalse(out["reloaded"])
+
+    def test_given_callback_without_response_then_reloads_as_before(self):
+        out = run([item(id=7)], click={"selector": "#completeBtn", "id": 7}, command_response=None)
+        self.assertEqual(out["commands"], [["complete", 7, ""]])
+        self.assertTrue(out["reloaded"])
+
+    def test_given_complete_fails_then_shows_message_without_reload(self):
+        out = run([item(id=7)], click={"selector": "#completeBtn", "id": 7},
+                  command_response={"ret": "error", "msg": "실패"})
+        self.assertEqual(out["alerts"], ["실패"])
+        self.assertFalse(out["reloaded"])
 
 
 if __name__ == "__main__":
