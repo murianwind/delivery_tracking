@@ -1,12 +1,20 @@
 from .setup import *
 from .model import ModelItem
 from .carriers import CARRIERS
-from .text_utils import first_nonblank
+from .text_utils import first_nonblank, format_message
 import cloudscraper
 import re
 import traceback
 from tool import ToolNotify
 from datetime import datetime
+
+
+# 알림 종류(model.update()의 code) -> (사용자 템플릿 설정 키, 기본 문구 머리말)
+NOTIFY_MESSAGES = {
+    'remove': ('alarm_message_template_end', '[추적 완료] 배송이 완료되었습니다.'),
+    'insert': ('alarm_message_template_start', '[추적 시작] 배송 추적이 등록되었습니다.'),
+    'update': ('alarm_message_template', '[상태 변경] 배송 상태가 변경되었습니다.'),
+}
 
 
 class ModuleBasic(PluginModuleBase):
@@ -61,7 +69,10 @@ class ModuleBasic(PluginModuleBase):
         elif command == 'rename':
             id = arg1
             new_name = arg2
-            self.web_list_model.update({'id': id, 'title': new_name})
+            result = self.web_list_model.update({'id': id, 'title': new_name})
+            if result.get('code') == 'error':
+                ret['ret'] = 'error'
+                ret['msg'] = '대상을 찾을 수 없습니다. 목록을 새로고침해 주세요.'
         elif command == 'complete':
             # 목록에서 '배송완료' 버튼을 눌렀을 때: 사이트가 아직 배송중으로 보여주고 있어도
             # 사용자가 수동으로 완료 처리할 수 있게 한다.
@@ -154,32 +165,24 @@ class ModuleBasic(PluginModuleBase):
         if isinstance(update_result, dict) and update_result.get('title'):
             display_data['title'] = update_result['title']
 
-        msg = ''
-
-        if code == 'remove':
-            msg = P.ModelSetting.get('alarm_message_template_end')
-            if msg == None or msg.strip() == '':
-                msg = '[추적 완료] '
-                msg += '배송이 완료되었습니다.'
-                msg += f"\n{display_data['title']} - {display_data['track_no']} - {display_data['status']} - {display_data['datetime']} - {display_data['tracking_location']}"
-            else:
-                msg = msg.format(**display_data)
-        elif code == 'insert':
-            msg = P.ModelSetting.get('alarm_message_template_start')
-            if msg == None or msg.strip() == '':
-                msg = '[추적 시작] '
-                msg += '배송 추적이 등록되었습니다.'
-                msg += f"\n{display_data['title']} - {display_data['track_no']} - {display_data['status']} - {display_data['datetime']} - {display_data['tracking_location']}"
-            else:
-                msg = msg.format(**display_data)
-        elif code == 'update':
-            msg = P.ModelSetting.get('alarm_message_template')
-            if msg == None or msg.strip() == '':
-                msg = '[상태 변경] '
-                msg += '배송 상태가 변경되었습니다.'
-                msg += f"\n{display_data['title']} - {display_data['track_no']} - {display_data['status']} - {display_data['datetime']} - {display_data['tracking_location']}"
-            else:
-                msg = msg.format(**display_data)
+        message = NOTIFY_MESSAGES.get(code)
+        if message is None:
+            return
+        setting_key, header = message
+        default_msg = (
+            f"{header}\n{display_data['title']} - {display_data['track_no']} - {display_data['status']}"
+            f" - {display_data['datetime']} - {display_data['tracking_location']}"
+        )
+        template = P.ModelSetting.get(setting_key)
+        if template is None or template.strip() == '':
+            msg = default_msg
+        else:
+            msg = format_message(template, display_data)
+            if msg is None:
+                # 템플릿을 쓸 수 없어도 알림은 보낸다. 이 시점엔 DB가 이미 갱신돼 있어서
+                # 여기서 실패하면 다음 폴링에서 같은 상태로 보고 건너뛰어 알림이 영영 사라진다.
+                P.logger.warning(f'알림 템플릿({setting_key})을 쓸 수 없어 기본 문구로 보냅니다. 사용할 수 있는 키: {", ".join(display_data)}')
+                msg = default_msg
         # msg에서 <strong> 태그를 *로 변경
         msg = re.sub(r'<strong>(.*?)</strong>', r'*\1*', msg)
         ToolNotify.send_message(msg, message_id=f'bot_delivery_tracking_alarm')

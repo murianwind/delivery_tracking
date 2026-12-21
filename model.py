@@ -32,6 +32,9 @@ class ModelItem(ModelBase):
 
         if 'id' in data:
             already_item = cls.get_by_id(data['id'])
+            if not already_item:
+                # 다른 화면에서 이미 삭제한 항목 등: 예외 대신 오류 코드를 돌려준다.
+                return {'code': 'error'}
             if 'status' not in data and 'title' in data:
                 already_item[0].title = data['title']
                 already_item[0].save()

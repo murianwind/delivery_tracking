@@ -50,18 +50,33 @@ $(document).ready(function(){
         globalRequestSearch('1');
       }
 });
+// 목록 값(품목명, 상태 등)은 택배사 사이트나 사용자 입력에서 온 문자열이다.
+// j_col은 받은 값을 HTML로 그대로 넣으므로(버튼 HTML도 j_col로 넣는다) 글자로 보이도록 바꿔 넣는다.
+function escape_html(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// 이름 변경 버튼은 제목을 HTML 속성에 넣지 않고, 목록 데이터에서 id로 찾는다.
+let list_items = [];
+
 function make_list(data) {
-    console.log("make_list")
+    list_items = data;
     str = '';
     for (let i = 0; i < data.length; i++) {
         const item = data[i];
         str += j_row_start();
-        str += j_col(6, item.title);
-        str += j_col(2, item.site_name);
-        str += j_col(2, item.datetime);
-        str += j_col(1, item.status);
+        str += j_col(6, escape_html(item.title));
+        str += j_col(2, escape_html(item.site_name));
+        str += j_col(2, escape_html(item.datetime));
+        str += j_col(1, escape_html(item.status));
         tmp = ''
-        tmp += j_button('nameChangeBtn', '이름 변경', {'name':data[i].title,'id':data[i].id}, 'primary');
+        tmp += j_button('nameChangeBtn', '이름 변경', {'id':data[i].id}, 'primary');
         tmp += j_button('completeBtn', '배송완료', {'id':data[i].id}, 'success');
         tmp += j_button('globalDbDeleteItemBtn', '삭제', {'id':data[i].id}, 'primary');
         tmp += j_button('globalJsonBtn', '정보', {'idx':i}, 'primary');
@@ -70,14 +85,13 @@ function make_list(data) {
         str += j_row_end();
         if (i != data.length -1) str += j_hr();
     }
-    console.log(data);
     $("#list_div").html(str);
 }
 
 $(document).on('click', '#nameChangeBtn', function() {
-    let name = $(this).data('name');
     let id = $(this).data('id');
-    let new_name = prompt('새로운 이름을 입력하세요', name);
+    let target = list_items.find((item) => String(item.id) === String(id));
+    let new_name = prompt('새로운 이름을 입력하세요', target ? target.title : '');
     if (new_name) {
         // 주의: 기존 코드는 globalSendCommand() 호출 직후 바로 location.reload()를 실행해서
         // 서버가 이름 변경을 저장하기 전에(또는 요청이 취소된 채로) 페이지가 새로고침되어
