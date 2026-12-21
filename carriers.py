@@ -21,6 +21,7 @@ import json
 from datetime import datetime
 
 from .setup import *  # noqa: F401,F403  (P, traceback 등 플러그인 공통 객체 사용)
+from .text_utils import has_content
 
 
 class CarrierBase:
@@ -54,6 +55,13 @@ class CarrierBase:
         except Exception as e:
             tracking_error = str(e)
             P.logger.debug(traceback.format_exc())
+
+        # JSON API는 송장번호가 잘못됐거나 일시 오류일 때도 빈 값으로 채운 dict를 돌려준다.
+        # 값이 하나도 없는 결과는 실패(None)로 보아야 호출하는 쪽의 건너뛰기가 동작한다.
+        if not has_content(info):
+            info = None
+        if not has_content(tracking):
+            tracking = None
 
         if info is None and tracking is None:
             reason = info_error or tracking_error
@@ -231,13 +239,18 @@ class HtmlRegexCarrierTracker(CarrierBase):
             if date_v and time_v:
                 d['datetime'] = f'{date_v} {time_v}'
         if self.time_format and d.get('datetime'):
-            try:
-                d['datetime'] = datetime.strptime(d['datetime'], self.time_format)
-            except Exception:
+            raw = d['datetime']
+            candidates = ((raw, self.time_format), (raw.split('.')[0], '%Y-%m-%d %H:%M'))
+            for text, time_format in candidates:
                 try:
-                    d['datetime'] = datetime.strptime(d['datetime'].split('.')[0], '%Y-%m-%d %H:%M')
-                except Exception:
-                    d['datetime'] = datetime.now()
+                    d['datetime'] = datetime.strptime(text, time_format)
+                    break
+                except ValueError:
+                    continue
+            else:
+                # 사이트 형식이 바뀐 것을 알 수 있게 남기고, 엉뚱한 시각을 넣지 않는다.
+                P.logger.warning(f'[{self.name}] 시간 형식을 해석하지 못했습니다: {raw!r}')
+                d['datetime'] = None
 
     def fetch_summary(self, scraper, track_no):
         if not self.regex_info:

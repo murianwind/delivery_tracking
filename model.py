@@ -1,6 +1,7 @@
 from .setup import *
 from sqlalchemy import and_, desc, func, not_, or_
 from datetime import datetime
+from .text_utils import is_delivered
 class ModelItem(ModelBase):
     P = P
     __tablename__ = 'delivery_tracking'
@@ -50,7 +51,7 @@ class ModelItem(ModelBase):
 
         if already_item:
             db_item = already_item[0]
-            is_terminal = ('완료' in data['status']) or ('고객님께 물품을 전달' in data['status'])
+            is_terminal = is_delivered(data['status'])
 
             if is_terminal:
                 # 이미 완료 처리(알림까지 발송)된 건이면 재알림하지 않는다.
