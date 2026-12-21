@@ -39,9 +39,10 @@ def load_model(stored, tracking_no="1234,5678"):
 
 
 def stored_item(status):
-    return types.SimpleNamespace(site_name="대한통운", title="운동화", track_no="1234", status=status,
-                                 datetime=None, alarm_status=False, tracking_location="",
-                                 save=lambda: None)
+    item = types.SimpleNamespace(site_name="대한통운", title="운동화", track_no="1234", status=status,
+                                 datetime=None, alarm_status=False, tracking_location="", saves=0)
+    item.save = lambda: setattr(item, "saves", item.saves + 1)
+    return item
 
 
 def update_data(status):
@@ -79,6 +80,16 @@ class UpdateCompletionTest(unittest.TestCase):
         result = model.ModelItem.update(update_data("배송출발"))
         self.assertEqual(result["code"], "skip")
         self.assertEqual(item.datetime, datetime(2026, 12, 20, 15, 30))
+        self.assertEqual(item.saves, 1)
+
+    def test_given_completed_item_with_missing_time_then_time_filled_and_skip(self):
+        item = stored_item("배송완료")
+        item.alarm_status = True
+        model = load_model([item])
+        result = model.ModelItem.update(update_data("배송완료"))
+        self.assertEqual(result["code"], "skip")
+        self.assertEqual(item.datetime, datetime(2026, 12, 20, 15, 30))
+        self.assertEqual(item.saves, 1)
 
     def test_given_same_status_and_known_time_then_time_unchanged(self):
         item = stored_item("배송출발")
@@ -86,6 +97,7 @@ class UpdateCompletionTest(unittest.TestCase):
         model = load_model([item])
         model.ModelItem.update(update_data("배송출발"))
         self.assertEqual(item.datetime, datetime(2026, 12, 19, 9, 0))
+        self.assertEqual(item.saves, 0)
 
 
 if __name__ == "__main__":
