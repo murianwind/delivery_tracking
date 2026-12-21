@@ -32,6 +32,13 @@ def parse_datetime(text, formats):
     return None
 
 
+def split_track_nos(raw):
+    """설정의 송장번호 문자열('1234, 5678')을 공백 없는 번호 목록으로 나눈다."""
+    if not raw:
+        return []
+    return [t for t in raw.replace(" ", "").split(",") if t]
+
+
 # 배송이 끝났다는 뜻의 문구(공백·태그를 지운 뒤 비교). '집화완료', '상차완료', '접수완료' 처럼
 # 중간 단계에도 '완료'가 들어가므로 '완료' 한 단어만으로는 판정하지 않는다.
 DELIVERED_PHRASES = ("배송완료", "배달완료", "배송이완료", "배달이완료", "고객님께물품을전달")

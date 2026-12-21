@@ -1,7 +1,7 @@
 from .setup import *
 from sqlalchemy import and_, desc, func, not_, or_
 from datetime import datetime
-from .text_utils import STATUS_UNKNOWN, is_delivered, parse_datetime
+from .text_utils import STATUS_UNKNOWN, is_delivered, parse_datetime, split_track_nos
 class ModelItem(ModelBase):
     P = P
     __tablename__ = 'delivery_tracking'
@@ -73,18 +73,7 @@ class ModelItem(ModelBase):
                 db_item.alarm_status = True
                 db_item.save()
 
-                tracking_nos_raw = P.ModelSetting.get(f'tracking_no_{db_item.site_name}')
-                if tracking_nos_raw:
-                    tracking_nos = [t for t in tracking_nos_raw.replace(' ', '').split(',') if t]
-                    if data['track_no'] in tracking_nos:
-                        tracking_nos.remove(data['track_no'])
-                        P.ModelSetting.set(f'tracking_no_{db_item.site_name}', ','.join(tracking_nos))
-                else:
-                    # 설정에 해당 택배사의 송장번호 키 자체가 없는 경우(예: 과거 버전에서 site_name이
-                    # 바뀌어 DB에는 옛 이름이 남아있는 경우). 여기서 P.ModelSetting.set()을 호출하면
-                    # 프레임워크 내부에서 존재하지 않는 setting에 값을 쓰려다 죽는다(entity.value on None).
-                    # 알림/DB 갱신은 정상 진행하고, 설정에서의 자동 제거만 건너뛴다.
-                    P.logger.warning(f'설정 키 tracking_no_{db_item.site_name} 가 없어 자동 제거를 건너뜁니다. (site_name 불일치 가능성)')
+                cls._remove_tracking_no(db_item.site_name, data['track_no'])
 
                 return {'code': 'remove', 'title': db_item.title}
 
@@ -127,6 +116,24 @@ class ModelItem(ModelBase):
             db_item.save()
 
     @classmethod
+    def _remove_tracking_no(cls, site_name, track_no):
+        """완료된 송장번호를 설정에서 빼서 스케줄러가 더 이상 조회하지 않게 한다.
+
+        설정에 해당 택배사의 송장번호 키 자체가 없으면(예: 과거 버전에서 site_name이 바뀌어
+        DB에는 옛 이름이 남아 있는 경우) P.ModelSetting.set()이 프레임워크 내부에서 실패하므로
+        설정 제거만 건너뛰고 경고를 남긴다. DB 갱신과 알림은 호출한 쪽에서 그대로 진행한다.
+        """
+        key = f'tracking_no_{site_name}'
+        tracking_nos_raw = P.ModelSetting.get(key)
+        if tracking_nos_raw is None:
+            P.logger.warning(f'설정 키 {key} 가 없어 자동 제거를 건너뜁니다. (site_name 불일치 가능성)')
+            return
+        tracking_nos = split_track_nos(tracking_nos_raw)
+        if track_no in tracking_nos:
+            tracking_nos.remove(track_no)
+            P.ModelSetting.set(key, ','.join(tracking_nos))
+
+    @classmethod
     def mark_complete(cls, id):
         """목록의 '배송완료' 버튼에서 호출.
 
@@ -146,14 +153,7 @@ class ModelItem(ModelBase):
                 db_item.alarm_status = True
                 db_item.save()
 
-                tracking_nos_raw = P.ModelSetting.get(f'tracking_no_{db_item.site_name}')
-                if tracking_nos_raw:
-                    tracking_nos = [t for t in tracking_nos_raw.replace(' ', '').split(',') if t]
-                    if db_item.track_no in tracking_nos:
-                        tracking_nos.remove(db_item.track_no)
-                        P.ModelSetting.set(f'tracking_no_{db_item.site_name}', ','.join(tracking_nos))
-                else:
-                    P.logger.warning(f'설정 키 tracking_no_{db_item.site_name} 가 없어 자동 제거를 건너뜁니다. (site_name 불일치 가능성)')
+                cls._remove_tracking_no(db_item.site_name, db_item.track_no)
 
                 return {'ret': 'success', 'msg': '배송 완료로 처리했습니다.'}
         except Exception as e:
@@ -166,43 +166,26 @@ class ModelItem(ModelBase):
         ret = super().get_list(by_dict=True)
         return ret
     @classmethod
-    def get_alarm_target_list(cls):
+    def _query_all(cls, **filters):
+        """filter_by(**filters) 결과를 최근순으로 돌려준다. 조회에 실패하면 로그를 남기고 None."""
         try:
             with F.app.app_context():
-                query = F.db.session.query(cls).filter_by(alarm_status=False)
-                return query.all()
-
-        except Exception as e:
-            cls.P.logger.error(f'Exception:{str(e)}')
-            cls.P.logger.error(traceback.format_exc())
-    @classmethod
-    def get_by_id(cls, id):
-        try:
-            with F.app.app_context():
-                query = F.db.session.query(cls).filter_by(id=id)
-                query = query.order_by(desc(cls.created_time))
-                return query.all()
-
+                query = F.db.session.query(cls).filter_by(**filters)
+                return query.order_by(desc(cls.created_time)).all()
         except Exception as e:
             cls.P.logger.error(f'Exception:{str(e)}')
             cls.P.logger.error(traceback.format_exc())
         return None
+    @classmethod
+    def get_by_id(cls, id):
+        return cls._query_all(id=id)
     @classmethod
     def get_by_track_no(cls, track_no, site_name=None):
         # site_name도 함께 필터링하여, 서로 다른 택배사가 우연히 같은 형식의
         # 운송장번호를 사용하는 경우 다른 건과 뒤섞이지 않도록 한다.
-        try:
-            with F.app.app_context():
-                query = F.db.session.query(cls).filter_by(track_no=track_no)
-                if site_name:
-                    query = query.filter_by(site_name=site_name)
-                query = query.order_by(desc(cls.created_time))
-                return query.all()
-
-        except Exception as e:
-            cls.P.logger.error(f'Exception:{str(e)}')
-            cls.P.logger.error(traceback.format_exc())
-        return None
+        if site_name:
+            return cls._query_all(track_no=track_no, site_name=site_name)
+        return cls._query_all(track_no=track_no)
     @classmethod
     def make_query(cls, req, order='desc', search='', option1='all', option2='all'):
         with F.app.app_context():
