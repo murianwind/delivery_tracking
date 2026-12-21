@@ -2,10 +2,10 @@
 
 실행: python -m unittest discover -s tests -v
 """
-import re
 import sys
 import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +47,13 @@ class RemoveTrackingNoTest(unittest.TestCase):
         model.ModelItem.mark_complete(1)
         self.assertEqual(model.P.ModelSetting.get("tracking_no_대한통운"), "5678")
 
+    def test_given_empty_setting_then_no_warning_and_setting_unchanged(self):
+        model = self.load("")
+        model.ModelItem.get_by_id = classmethod(lambda cls, id: [stored_item()])
+        with self.assertNoLogs(flaskfarm_stub.LOGGER_NAME, "WARNING"):
+            self.assertEqual(model.ModelItem.mark_complete(1)["ret"], "success")
+        self.assertEqual(model.P.ModelSetting.get("tracking_no_대한통운"), "")
+
     def test_given_missing_setting_key_then_warns_and_still_completes(self):
         model = self.load(None)
         item = stored_item()
@@ -71,11 +78,28 @@ class RequirementsTest(unittest.TestCase):
         self.assertRegex(spec, r">=\s*1\.2\.71")
         self.assertRegex(spec, r"<\s*2")
 
-    def test_given_plugin_load_then_install_uses_requirements_file(self):
-        source = (ROOT / "__init__.py").read_text(encoding="utf-8")
-        self.assertIn("requirements.txt", source)
-        self.assertIsNone(re.search(r"--upgrade cloudscraper", source))
 
+
+class AutoInstallTest(unittest.TestCase):
+    """__init__.py: cloudscraper 가 없을 때만 requirements.txt 로 설치한다."""
+
+    def run_init(self, cloudscraper_module):
+        path = ROOT / "__init__.py"
+        code = compile(path.read_text(encoding="utf-8"), str(path), "exec")
+        with mock.patch.dict(sys.modules, {"cloudscraper": cloudscraper_module}), \
+                mock.patch("subprocess.run") as run:
+            exec(code, {"__file__": str(path), "__name__": "plugin_init_under_test"})
+        return run
+
+    def test_given_cloudscraper_missing_then_installs_from_requirements_once(self):
+        run = self.run_init(None)  # sys.modules 값이 None 이면 import 가 ImportError 를 낸다
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0],
+                         [sys.executable, "-m", "pip", "install", "-r", str(ROOT / "requirements.txt")])
+
+    def test_given_cloudscraper_installed_then_no_install(self):
+        run = self.run_init(types.SimpleNamespace())
+        run.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()
