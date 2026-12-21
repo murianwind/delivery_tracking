@@ -74,6 +74,13 @@ class CarrierBase:
 
         return info, tracking
 
+    def _parse_time(self, raw, formats):
+        """시간 문자열을 datetime 으로 바꾼다. 못 읽으면 경고를 남기고 None(엉뚱한 시각을 넣지 않는다)."""
+        parsed = parse_datetime(raw, formats) or parse_datetime(raw.split('.')[0], formats)
+        if parsed is None:
+            P.logger.warning(f'[{self.name}] 시간 형식을 해석하지 못했습니다: {raw!r}')
+        return parsed
+
 
 # ---------------------------------------------------------------------------
 # JSON API 방식 (대한통운, 경동택배)
@@ -83,6 +90,8 @@ class JsonApiCarrierTracker(CarrierBase):
 
     summary_config = None
     tracking_config = None
+    # API가 주는 시간 문자열 형식(소수점 이하 초는 _parse_time이 떼고 읽는다)
+    TIME_FORMATS = ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M')
 
     def _request_json(self, scraper, config, track_no):
         method = config.get('method', 'get')
@@ -118,7 +127,7 @@ class JsonApiCarrierTracker(CarrierBase):
             return response_data
         info = self._resolve_result_key(response_data, result_key)
         if info.get('datetime'):
-            info['datetime'] = info['datetime'].split('.')[0]
+            info['datetime'] = self._parse_time(info['datetime'], self.TIME_FORMATS)
         return info
 
     def fetch_tracking(self, scraper, track_no):
@@ -138,15 +147,16 @@ class JsonApiCarrierTracker(CarrierBase):
                 tracking = items[-1] if items else {}
 
         datetime_key = self.tracking_config.get('datetime_key')
-        if datetime_key:
-            if isinstance(datetime_key, str):
-                if tracking.get(datetime_key):
-                    tracking['datetime'] = tracking[datetime_key].split('.')[0]
-            elif isinstance(datetime_key, dict):
-                date_v = tracking.get(datetime_key['date'])
-                time_v = tracking.get(datetime_key['time'])
-                if date_v and time_v:
-                    tracking['datetime'] = f"{date_v} {time_v.split('.')[0]}"
+        raw_time = None
+        if isinstance(datetime_key, str):
+            raw_time = tracking.get(datetime_key)
+        elif isinstance(datetime_key, dict):
+            date_v = tracking.get(datetime_key['date'])
+            time_v = tracking.get(datetime_key['time'])
+            if date_v and time_v:
+                raw_time = f"{date_v} {time_v.split('.')[0]}"
+        if raw_time:
+            tracking['datetime'] = self._parse_time(raw_time, self.TIME_FORMATS)
 
         status_key = self.tracking_config.get('status_key')
         tracking['tracking_status'] = tracking.get(status_key) if status_key else tracking.get('tracking_status')
@@ -238,12 +248,7 @@ class HtmlRegexCarrierTracker(CarrierBase):
             if date_v and time_v:
                 d['datetime'] = f'{date_v} {time_v}'
         if self.time_format and d.get('datetime'):
-            raw = d['datetime']
-            d['datetime'] = (parse_datetime(raw, (self.time_format,))
-                             or parse_datetime(raw.split('.')[0], ('%Y-%m-%d %H:%M',)))
-            if d['datetime'] is None:
-                # 사이트 형식이 바뀐 것을 알 수 있게 남기고, 엉뚱한 시각을 넣지 않는다.
-                P.logger.warning(f'[{self.name}] 시간 형식을 해석하지 못했습니다: {raw!r}')
+            d['datetime'] = self._parse_time(d['datetime'], (self.time_format, '%Y-%m-%d %H:%M'))
 
     def fetch_summary(self, scraper, track_no):
         if not self.regex_info:

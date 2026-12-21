@@ -63,6 +63,7 @@ class ModelItem(ModelBase):
                 # 1) 상태변경 알림 -> 2) 다음 폴링에서 완료 알림 이 두 번 발송되는 문제가 있었다.
                 # 완료 문구가 감지되면(이전 상태와 같은지 여부와 무관하게) 즉시 완료 처리한다.
                 if db_item.alarm_status and db_item.status == data['status']:
+                    cls._fill_missing_time(db_item, data)
                     return {'code': 'skip'}
 
                 db_item.site_name = data['site_name']
@@ -88,6 +89,7 @@ class ModelItem(ModelBase):
                 return {'code': 'remove', 'title': db_item.title}
 
             if db_item.status == data['status']:
+                cls._fill_missing_time(db_item, data)
                 return {'code' : 'skip'}
 
             db_item.site_name = data['site_name']
@@ -116,6 +118,13 @@ class ModelItem(ModelBase):
             ret['code'] = 'insert'
             ret['title'] = db_item.title
         return ret
+
+    @staticmethod
+    def _fill_missing_time(db_item, data):
+        """상태는 같지만 저장된 시간이 비어 있고 이번에 시간을 얻었으면 시간만 채운다(알림 없음)."""
+        if db_item.datetime is None and data.get('datetime'):
+            db_item.datetime = data['datetime']
+            db_item.save()
 
     @classmethod
     def mark_complete(cls, id):

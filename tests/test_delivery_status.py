@@ -5,6 +5,7 @@
 import sys
 import types
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -70,6 +71,21 @@ class UpdateCompletionTest(unittest.TestCase):
         item.alarm_status = True
         model = load_model([item])
         self.assertEqual(model.ModelItem.update(update_data("배송완료"))["code"], "skip")
+
+
+    def test_given_same_status_and_missing_time_then_time_filled_without_notification(self):
+        item = stored_item("배송출발")
+        model = load_model([item])
+        result = model.ModelItem.update(update_data("배송출발"))
+        self.assertEqual(result["code"], "skip")
+        self.assertEqual(item.datetime, datetime(2026, 12, 20, 15, 30))
+
+    def test_given_same_status_and_known_time_then_time_unchanged(self):
+        item = stored_item("배송출발")
+        item.datetime = datetime(2026, 12, 19, 9, 0)
+        model = load_model([item])
+        model.ModelItem.update(update_data("배송출발"))
+        self.assertEqual(item.datetime, datetime(2026, 12, 19, 9, 0))
 
 
 if __name__ == "__main__":

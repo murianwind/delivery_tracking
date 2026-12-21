@@ -94,15 +94,15 @@ class JsonCarrierTest(unittest.TestCase):
         info, tracking = track("대한통운", {"Waybil": samples.CJ_SUMMARY, "DetailList": samples.CJ_TRACKING})
         self.assertEqual(info["item_name"], "운동화")
         self.assertEqual(tracking["tracking_status"], "배송완료")
-        self.assertEqual(tracking["datetime"], "2026-12-20 15:30:00")
+        self.assertEqual(tracking["datetime"], datetime(2026, 12, 20, 15, 30))
         self.assertEqual(tracking["tracking_location"], "부산")
 
     def test_given_kyungdong_response_then_summary_and_latest_event(self):
         info, tracking = track("경동택배", {"kdexp": samples.KYUNGDONG})
         self.assertEqual(info["item_name"], "의류")
-        self.assertEqual(info["datetime"], "2026-12-19 10:00:00")
+        self.assertEqual(info["datetime"], datetime(2026, 12, 19, 10, 0))
         self.assertEqual(tracking["tracking_status"], "배송완료")
-        self.assertEqual(tracking["datetime"], "2026-12-20 15:30:00")
+        self.assertEqual(tracking["datetime"], datetime(2026, 12, 20, 15, 30))
 
     def test_given_empty_json_responses_then_none_and_one_warning(self):
         cases = {
@@ -135,6 +135,15 @@ class DatetimeParseTest(unittest.TestCase):
             info, _ = track("한진택배", {"hanjin": samples.HANJIN_HTML.format(date="2026-13-45")})
         self.assertIsNone(info["datetime"])
         self.assertTrue(any("2026-13-45" in r.getMessage() for r in logs.records))
+
+
+    def test_given_unparsable_summary_time_then_none_and_tracking_time_kept(self):
+        response = {"info": dict(samples.KYUNGDONG["info"], pd_dt="12월 19일 10시"),
+                    "items": samples.KYUNGDONG["items"]}
+        with self.assertLogs(flaskfarm_stub.LOGGER_NAME, "WARNING"):
+            info, tracking = track("경동택배", {"kdexp": response})
+        self.assertIsNone(info["datetime"])
+        self.assertEqual(tracking["datetime"], datetime(2026, 12, 20, 15, 30))
 
 
 if __name__ == "__main__":
