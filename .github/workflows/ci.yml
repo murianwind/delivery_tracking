@@ -1,9 +1,10 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  # dev에 머지되면 publish-main.yml이 이 워크플로를 불러 검사한 뒤 main에 반영한다.
+  # main은 .github가 없는 배포본이라 main push에서는 돌지 않는다.
+  workflow_call:
 
 permissions:
   contents: read
