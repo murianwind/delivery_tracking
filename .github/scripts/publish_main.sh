@@ -24,8 +24,11 @@ case "$head_subject" in
   "publish: "*) ;;
   *)
     echo "::error::main의 최신 커밋이 배포 커밋이 아닙니다: ${head_subject}"
-    echo "main에 직접 넣은 변경을 dev로 옮기고, main에 빈 커밋을 하나 push한 뒤 최신 dev 실행을 다시 돌려 주세요:"
-    echo "  git commit --allow-empty -m \"publish: 직접 변경을 dev로 옮김\" && git push origin HEAD:main"
+    echo "main에 직접 넣은 변경을 dev로 옮긴 뒤, main에서 아래를 실행하고 최신 dev의 publish-main 실행을 다시 돌려 주세요."
+    echo "  git switch main && git pull --ff-only"
+    echo "  git rm -rq --ignore-unmatch .github tests"
+    echo "  git commit --allow-empty -m \"publish: 직접 변경을 dev로 옮김\""
+    echo "  git push origin main"
     exit 1
     ;;
 esac

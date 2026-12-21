@@ -74,7 +74,7 @@ class PublishMainTest(unittest.TestCase):
         self.main_works = getattr(self, "main_works", 0) + 1
         work = self.clone(f"main-work-{self.main_works}", "main")
         if remove_github:
-            git(work, "rm", "-rq", ".github", "tests")
+            git(work, "rm", "-rq", "--ignore-unmatch", ".github", "tests")
         elif not empty:
             for name in files:
                 write(os.path.join(work, name), "x\n")
@@ -177,6 +177,24 @@ class PublishMainTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.main_files(), [".gitignore", "hotfix.py", "mod_basic.py", "seed.db"])
         self.assertEqual(git(self.origin, "show", "main:mod_basic.py"), "v2")
+
+    def test_given_github_brought_back_then_recovery_commit_removes_it_and_publishes(self):
+        # Given: .github가 다시 들어온 직접 커밋으로 막혔고, 변경(hotfix.py)을 dev로 옮겼다
+        self.assertEqual(self.publish(git(self.seed, "rev-parse", "HEAD")).returncode, 0)
+        self.commit_on_main("fix: main에 직접 머지", files=(".github/workflows/ci.yml", "hotfix.py"))
+        write(os.path.join(self.seed, "hotfix.py"), "x\n")
+        git(self.seed, "add", "-A")
+        git(self.seed, "commit", "-qm", "fix: 직접 변경을 dev로 옮김")
+        git(self.seed, "push", "-q", "origin", "HEAD:dev")
+        # When: 안내대로 main에서 .github·tests를 빼고 "publish: " 커밋을 넣은 뒤 반영한다
+        self.commit_on_main("publish: 직접 변경을 dev로 옮김", remove_github=True)
+        result = self.publish(self.advance_dev("v2\n"))
+        # Then: 반영 커밋은 워크플로 파일을 건드리지 않고, main에는 .github가 없다
+        self.assertEqual(result.returncode, 0, result.stderr)
+        changed = git(self.origin, "diff", "--name-only", "main~1", "main").splitlines()
+        self.assertFalse([name for name in changed if name.startswith(".github/")])
+        self.assertEqual(self.main_files(), [".gitignore", "hotfix.py", "mod_basic.py", "seed.db"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
