@@ -38,6 +38,12 @@ pip install -r requirements.txt
 3. 스케줄러 설정 (기본값: 1시간 간격)
 4. 알림 설정 구성
 
+## 개발
+
+- 개발과 PR은 `dev` 브랜치에서 합니다. PR을 만들 때 대상(base) 브랜치를 `dev`로 골라 주세요.
+- `dev`에 머지되면 GitHub Actions가 검사를 통과한 내용을 `main`에 새 커밋으로 반영합니다. 이때 `.github`와 `tests`는 빠집니다.
+- `main`은 FlaskFarm이 설치·업데이트하는 배포본이므로 직접 커밋하지 않습니다.
+
 ## 개발자
 
 - Murian
