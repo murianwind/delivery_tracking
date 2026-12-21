@@ -34,6 +34,7 @@
 {{ macros.m_col(1,  macros.m_strong('DB')) }}
 {{ macros.m_row_end() }}
 {{ macros.m_hr_head_bottom() }}
+<div id="command_msg" class="text-danger"></div>
 <div id="list_div"></div>
 <script type="text/javascript">
     let last_list_option = "{{arg['delivery_tracking_item_last_list_option']}}";
@@ -88,21 +89,33 @@ function make_list(data) {
     $("#list_div").html(str);
 }
 
-// FlaskFarm 버전에 따라 globalSendCommand의 완료 콜백 자리가 다를 수 있다.
-// (command, arg1, arg2, arg3, modal_title, callback) 형태에 함수를 4번째로 넘기면 요청 데이터로
-// 들어가 응답 전에 실행되므로, 선언된 인자 수를 보고 콜백 자리를 맞춘다.
+// FlaskFarm의 globalSendCommand는 완료 콜백을 4번째 인자로 받거나,
+// (command, arg1, arg2, arg3, modal_title, callback) 처럼 6번째 인자로 받는다.
+// 두 자리에 같은 콜백을 넘기되, 4번째가 요청 데이터(arg3)로 쓰이는 형태에서는 요청을 만드는 동안
+// 불리는 호출(jQuery가 함수 값을 직렬화하며 부름)을 무시하고 빈 값을 돌려준다. 응답 뒤에는 한 번만 실행한다.
 function send_command(command, arg1, arg2, done) {
-    if (globalSendCommand.length >= 6) {
-        globalSendCommand(command, arg1, arg2, '', null, done);
-    } else {
-        globalSendCommand(command, arg1, arg2, done);
+    let sending = true;
+    let finished = false;
+    const callback = function(ret) {
+        if (sending) return '';
+        if (finished) return;
+        finished = true;
+        done(ret);
+    };
+    try {
+        globalSendCommand(command, arg1, arg2, callback, null, callback);
+    } finally {
+        sending = false;
     }
 }
 
-// 명령 응답이 오류이면 새로고침하지 않는다. 오류 안내(ret.msg)는 프레임워크가 띄우며,
-// 새로고침하면 안내가 바로 사라진다. 응답을 받지 못하는 콜백이어도 기존처럼 새로고침한다.
+// 명령 응답이 오류이면 목록 위에 안내를 남기고 새로고침하지 않는다(새로고침하면 안내가 바로 사라진다).
+// 응답을 받지 못하는 콜백이어도 기존처럼 새로고침한다.
 function reload_unless_error(ret) {
-    if (ret && ret.ret === 'error') return;
+    if (ret && ret.ret === 'error') {
+        $('#command_msg').text(ret.msg || '처리에 실패했습니다.');
+        return;
+    }
     location.reload();
 }
 

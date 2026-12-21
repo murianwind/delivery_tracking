@@ -18,10 +18,10 @@ HARNESS = r"""
 const vm = require('vm');
 const fs = require('fs');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-const out = {html: '', prompts: [], commands: [], reloads: []};
+const out = {html: '', message: '', prompts: [], commands: [], reloads: []};
 let responded = false;
 const handlers = {};
-const element = {ready() {}, html(s) { out.html = s; }, val() {},
+const element = {ready() {}, html(s) { out.html = s; }, text(s) { out.message = s; }, val() {},
                  on(event, selector, fn) { handlers[selector] = fn; }};
 const sandbox = {
   console: {log() {}},
@@ -40,13 +40,17 @@ const sandbox = {
       + '>' + label + '</button>',
   j_button_group: (h) => h,
 };
-// FlaskFarm 버전별 globalSendCommand 형태. 함수 값을 요청 데이터에 넣으면 jQuery가 직렬화하면서
-// 바로 호출하므로, 대역도 콜백 자리가 아닌 인자에 함수가 오면 즉시 호출한다.
-function record(command, args, callback) {
-  args.forEach((value) => { if (typeof value === 'function') value(undefined); });
-  out.commands.push([command, args[0], args[1]]);
-  responded = true;
-  if (typeof callback === 'function') callback(input.command_response);
+// FlaskFarm 버전별 globalSendCommand 형태. jQuery는 요청 데이터의 함수 값을 직렬화하면서 바로
+// 호출하므로, 대역도 데이터 인자에 온 함수는 즉시 호출해 그 반환값을 보낸 값으로 기록한다.
+// 완료 콜백은 실제처럼 호출이 끝난 뒤(응답이 온 뒤) 부른다.
+const pending = [];
+function record(command, data, callback) {
+  const sent = data.map((value) => (typeof value === 'function') ? value() : value);
+  out.commands.push([command, ...sent]);
+  pending.push(() => {
+    responded = true;
+    if (typeof callback === 'function') callback(input.command_response);
+  });
 }
 if (input.signature === 'callback_fourth') {
   sandbox.globalSendCommand = function(command, arg1, arg2, callback) {
@@ -54,7 +58,7 @@ if (input.signature === 'callback_fourth') {
   };
 } else {
   sandbox.globalSendCommand = function(command, arg1, arg2, arg3, modal_title, callback) {
-    record(command, [arg1, arg2, arg3, modal_title], callback);
+    record(command, [arg1, arg2, arg3], callback);
   };
 }
 vm.createContext(sandbox);
@@ -62,6 +66,7 @@ vm.runInContext(input.script, sandbox);
 vm.runInContext('make_list(' + JSON.stringify(input.items) + ')', sandbox);
 if (input.click) {
   handlers[input.click.selector].call({fakeData: {id: input.click.id}});
+  pending.forEach((fn) => fn());
 }
 process.stdout.write(JSON.stringify(out));
 """
@@ -126,27 +131,32 @@ class ListScreenCommandTest(unittest.TestCase):
         self.assertEqual(out["prompts"], [title])
         self.assertEqual(out["commands"], [])
 
-    def test_given_new_name_when_rename_succeeds_then_reloads_after_response(self):
-        for signature in ("callback_sixth", "callback_fourth"):
+    def test_given_new_name_when_rename_succeeds_then_reloads_once_after_response(self):
+        expected_sent = {"callback_sixth": ["rename", 7, "새 이름", ""],
+                         "callback_fourth": ["rename", 7, "새 이름"]}
+        for signature, sent in expected_sent.items():
             with self.subTest(signature=signature):
                 out = run([item(id=7)], click={"selector": "#nameChangeBtn", "id": 7},
                           prompt_answer="새 이름", command_response={"ret": "success"}, signature=signature)
-                self.assertEqual(out["commands"], [["rename", 7, "새 이름"]])
+                self.assertEqual(out["commands"], [sent])
                 self.assertEqual(out["reloads"], ["after_response"])
 
-    def test_given_missing_item_when_rename_fails_then_no_reload(self):
+    def test_given_missing_item_when_rename_fails_then_message_shown_without_reload(self):
         for signature in ("callback_sixth", "callback_fourth"):
             with self.subTest(signature=signature):
                 out = run([item(id=7)], click={"selector": "#nameChangeBtn", "id": 7}, prompt_answer="새 이름",
                           command_response={"ret": "error", "msg": "대상을 찾을 수 없습니다."},
                           signature=signature)
+                self.assertEqual(out["message"], "대상을 찾을 수 없습니다.")
                 self.assertEqual(out["reloads"], [])
 
-    def test_given_complete_fails_then_no_reload(self):
-        out = run([item(id=7)], click={"selector": "#completeBtn", "id": 7},
-                  command_response={"ret": "error", "msg": "실패"})
-        self.assertEqual(out["commands"], [["complete", 7, ""]])
-        self.assertEqual(out["reloads"], [])
+    def test_given_complete_fails_then_message_shown_without_reload(self):
+        for signature in ("callback_sixth", "callback_fourth"):
+            with self.subTest(signature=signature):
+                out = run([item(id=7)], click={"selector": "#completeBtn", "id": 7},
+                          command_response={"ret": "error", "msg": "실패"}, signature=signature)
+                self.assertEqual(out["message"], "실패")
+                self.assertEqual(out["reloads"], [])
 
     def test_given_callback_without_response_then_reloads_as_before(self):
         out = run([item(id=7)], click={"selector": "#completeBtn", "id": 7}, command_response=None,
