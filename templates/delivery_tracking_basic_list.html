@@ -88,13 +88,21 @@ function make_list(data) {
     $("#list_div").html(str);
 }
 
-// 명령 응답이 오류이면 안내를 보여 주고 새로고침하지 않는다(새로고침하면 안내가 바로 사라진다).
-// 콜백이 응답을 받지 못하는 구현이어도 기존처럼 새로고침한다.
-function reload_unless_error(ret) {
-    if (ret && ret.ret === 'error') {
-        alert(ret.msg || '처리에 실패했습니다.');
-        return;
+// FlaskFarm 버전에 따라 globalSendCommand의 완료 콜백 자리가 다를 수 있다.
+// (command, arg1, arg2, arg3, modal_title, callback) 형태에 함수를 4번째로 넘기면 요청 데이터로
+// 들어가 응답 전에 실행되므로, 선언된 인자 수를 보고 콜백 자리를 맞춘다.
+function send_command(command, arg1, arg2, done) {
+    if (globalSendCommand.length >= 6) {
+        globalSendCommand(command, arg1, arg2, '', null, done);
+    } else {
+        globalSendCommand(command, arg1, arg2, done);
     }
+}
+
+// 명령 응답이 오류이면 새로고침하지 않는다. 오류 안내(ret.msg)는 프레임워크가 띄우며,
+// 새로고침하면 안내가 바로 사라진다. 응답을 받지 못하는 콜백이어도 기존처럼 새로고침한다.
+function reload_unless_error(ret) {
+    if (ret && ret.ret === 'error') return;
     location.reload();
 }
 
@@ -104,14 +112,14 @@ $(document).on('click', '#nameChangeBtn', function() {
     let new_name = prompt('새로운 이름을 입력하세요', target ? target.title : '');
     if (new_name) {
         // 이름 변경이 저장된 뒤에 새로고침하도록 완료 콜백에서 처리한다.
-        globalSendCommand('rename', id, new_name, reload_unless_error);
+        send_command('rename', id, new_name, reload_unless_error);
     }
 });
 
 $(document).on('click', '#completeBtn', function() {
     let id = $(this).data('id');
     if (confirm('이 택배를 배송완료로 처리할까요? (더 이상 추적하지 않습니다)')) {
-        globalSendCommand('complete', id, '', reload_unless_error);
+        send_command('complete', id, '', reload_unless_error);
     }
 });
 </script>
