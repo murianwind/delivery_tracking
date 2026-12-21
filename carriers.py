@@ -18,10 +18,9 @@ process_datetime 등)이 그 딕셔너리를 조건문으로 해석하는 구조
 """
 import re
 import json
-from datetime import datetime
 
 from .setup import *  # noqa: F401,F403  (P, traceback 등 플러그인 공통 객체 사용)
-from .text_utils import has_content
+from .text_utils import has_content, parse_datetime
 
 
 class CarrierBase:
@@ -240,17 +239,11 @@ class HtmlRegexCarrierTracker(CarrierBase):
                 d['datetime'] = f'{date_v} {time_v}'
         if self.time_format and d.get('datetime'):
             raw = d['datetime']
-            candidates = ((raw, self.time_format), (raw.split('.')[0], '%Y-%m-%d %H:%M'))
-            for text, time_format in candidates:
-                try:
-                    d['datetime'] = datetime.strptime(text, time_format)
-                    break
-                except ValueError:
-                    continue
-            else:
+            d['datetime'] = (parse_datetime(raw, (self.time_format,))
+                             or parse_datetime(raw.split('.')[0], ('%Y-%m-%d %H:%M',)))
+            if d['datetime'] is None:
                 # 사이트 형식이 바뀐 것을 알 수 있게 남기고, 엉뚱한 시각을 넣지 않는다.
                 P.logger.warning(f'[{self.name}] 시간 형식을 해석하지 못했습니다: {raw!r}')
-                d['datetime'] = None
 
     def fetch_summary(self, scraper, track_no):
         if not self.regex_info:

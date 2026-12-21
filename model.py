@@ -1,7 +1,7 @@
 from .setup import *
 from sqlalchemy import and_, desc, func, not_, or_
 from datetime import datetime
-from .text_utils import is_delivered
+from .text_utils import STATUS_UNKNOWN, is_delivered, parse_datetime
 class ModelItem(ModelBase):
     P = P
     __tablename__ = 'delivery_tracking'
@@ -24,12 +24,12 @@ class ModelItem(ModelBase):
     def update(cls, data):
         ret = {}
 
-        if 'datetime' in data:
-            if type(data['datetime']) == str:
-                try:
-                    data['datetime'] = datetime.strptime(data['datetime'], '%Y-%m-%d %H:%M:%S')
-                except Exception as e:
-                    data['datetime'] = datetime.strptime(data['datetime'], '%Y-%m-%d %H:%M')
+        if isinstance(data.get('datetime'), str):
+            raw = data['datetime']
+            data['datetime'] = parse_datetime(raw, ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'))
+            if data['datetime'] is None:
+                # 시간만 못 읽은 경우에도 상태 갱신은 진행하고, 시간은 비워 둔다.
+                P.logger.warning(f'시간 형식을 해석하지 못했습니다: {raw!r} (track_no={data.get("track_no")})')
 
         if 'id' in data:
             already_item = cls.get_by_id(data['id'])
@@ -51,6 +51,9 @@ class ModelItem(ModelBase):
 
         if already_item:
             db_item = already_item[0]
+            # 이번 조회에서 상태 문구를 얻지 못했으면(일시 오류 등) 이미 알고 있는 상태를 덮어쓰지 않는다.
+            if data['status'] == STATUS_UNKNOWN:
+                return {'code': 'skip'}
             is_terminal = is_delivered(data['status'])
 
             if is_terminal:

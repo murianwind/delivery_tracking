@@ -2,6 +2,10 @@
 import html
 import re
 import string
+from datetime import datetime
+
+# 상태 문구를 얻지 못한 항목에 표시하는 값
+STATUS_UNKNOWN = "상태정보없음"
 
 
 def first_nonblank(*values, default=None):
@@ -16,6 +20,16 @@ def first_nonblank(*values, default=None):
         if isinstance(value, str) and html.unescape(value).strip():
             return value
     return default
+
+
+def parse_datetime(text, formats):
+    """text 를 formats 중 처음 맞는 형식으로 읽어 datetime 으로 돌려준다. 맞는 형식이 없으면 None."""
+    for time_format in formats:
+        try:
+            return datetime.strptime(text, time_format)
+        except (TypeError, ValueError):
+            continue
+    return None
 
 
 # 배송이 끝났다는 뜻의 문구(공백·태그를 지운 뒤 비교). '집화완료', '상차완료', '접수완료' 처럼
