@@ -43,6 +43,8 @@ class PublishMainTest(unittest.TestCase):
         git(seed, "commit", "-qm", "v1")
         git(seed, "push", "-q", "origin", "HEAD:main", "HEAD:dev")
         self.seed = seed
+        # 전환 절차: 첫 반영 전에 main에서 .github·tests를 빼는 "publish: " 커밋을 넣는다.
+        self.commit_on_main("publish: 배포 브랜치 전환 (.github·tests 제외)", remove_github=True)
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
@@ -68,14 +70,16 @@ class PublishMainTest(unittest.TestCase):
         return subprocess.run(["bash", SCRIPT, os.path.basename(src), os.path.basename(dst), sha],
                               cwd=self.tmp, capture_output=True, text=True, env=GIT_ENV)
 
-    def commit_on_main(self, subject, remove_github=False):
-        work = self.clone(f"main-work-{subject[:8]}", "main")
+    def commit_on_main(self, subject, remove_github=False, files=("hotfix.py",), empty=False):
+        self.main_works = getattr(self, "main_works", 0) + 1
+        work = self.clone(f"main-work-{self.main_works}", "main")
         if remove_github:
             git(work, "rm", "-rq", ".github", "tests")
-        else:
-            write(os.path.join(work, "hotfix.py"), "x\n")
+        elif not empty:
+            for name in files:
+                write(os.path.join(work, name), "x\n")
             git(work, "add", "-A")
-        git(work, "commit", "-qm", subject)
+        git(work, "commit", "-q", "--allow-empty", "-m", subject)
         git(work, "push", "-q", "origin", "HEAD:main")
         return git(work, "rev-parse", "HEAD")
 
@@ -126,28 +130,53 @@ class PublishMainTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.main_files(), [".gitignore", "mod_basic.py"])
 
-    def test_given_direct_commit_on_published_main_then_fails_and_main_unchanged(self):
+    def assert_direct_commit_blocks_publish(self, files):
         # Given: 배포 커밋 뒤에 main에 직접 넣은 커밋이 있다
         self.assertEqual(self.publish(git(self.seed, "rev-parse", "HEAD")).returncode, 0)
-        direct = self.commit_on_main("fix: main에 직접 머지")
+        direct = self.commit_on_main("fix: main에 직접 머지", files=files)
+        sha = self.advance_dev("v2\n")
+        # When
+        result = self.publish(sha)
+        # Then: 덮어쓰지 않고 실패하며, 복구 방법을 알려 준다
+        self.assertNotEqual(result.returncode, 0)
+        output = result.stdout + result.stderr
+        self.assertIn("fix: main에 직접 머지", output)
+        self.assertIn("publish: ", output)
+        self.assertEqual(git(self.origin, "rev-parse", "main"), direct)
+
+    def test_given_direct_commit_on_published_main_then_fails_and_main_unchanged(self):
+        self.assert_direct_commit_blocks_publish(("hotfix.py",))
+
+    def test_given_direct_commit_bringing_back_github_then_fails_and_main_unchanged(self):
+        self.assert_direct_commit_blocks_publish((".github/workflows/ci.yml", "hotfix.py"))
+
+    def test_given_main_before_transition_then_fails(self):
+        # Given: 전환 커밋 없이 dev와 같은 내용(.github 포함)의 main
+        git(self.seed, "push", "-q", "-f", "origin", "HEAD:main")
+        before = git(self.origin, "rev-parse", "main")
         sha = self.advance_dev("v2\n")
         # When
         result = self.publish(sha)
         # Then
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("fix: main에 직접 머지", result.stdout + result.stderr)
-        self.assertEqual(git(self.origin, "rev-parse", "main"), direct)
+        self.assertEqual(git(self.origin, "rev-parse", "main"), before)
 
-    def test_given_transition_commit_on_main_then_publishes(self):
-        # Given: 전환 때 main에서 .github·tests를 직접 뺀 커밋(제목이 "publish: "로 시작)
-        self.commit_on_main("publish: 배포 브랜치 전환 (.github·tests 제외)", remove_github=True)
-        sha = self.advance_dev("v2\n")
+    def test_given_direct_change_moved_to_dev_and_empty_publish_commit_then_publishes(self):
+        # Given: 직접 커밋으로 막힌 뒤, 그 변경을 dev로 옮기고 main에 "publish: " 빈 커밋을 넣었다
+        self.assertEqual(self.publish(git(self.seed, "rev-parse", "HEAD")).returncode, 0)
+        self.commit_on_main("fix: main에 직접 머지")
+        self.assertNotEqual(self.publish(self.advance_dev("v2\n")).returncode, 0)
+        write(os.path.join(self.seed, "hotfix.py"), "x\n")
+        git(self.seed, "add", "-A")
+        git(self.seed, "commit", "-qm", "fix: 직접 변경을 dev로 옮김")
+        git(self.seed, "push", "-q", "origin", "HEAD:dev")
+        self.commit_on_main("publish: 직접 변경을 dev로 옮김", empty=True)
         # When
-        result = self.publish(sha)
+        result = self.publish(git(self.seed, "rev-parse", "HEAD"))
         # Then
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.main_files(), [".gitignore", "hotfix.py", "mod_basic.py", "seed.db"])
         self.assertEqual(git(self.origin, "show", "main:mod_basic.py"), "v2")
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
