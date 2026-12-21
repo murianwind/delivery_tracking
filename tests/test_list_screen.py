@@ -18,7 +18,7 @@ HARNESS = r"""
 const vm = require('vm');
 const fs = require('fs');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-const out = {html: '', message: '', prompts: [], commands: [], reloads: []};
+const out = {html: '', message: '', prompts: [], commands: [], reloads: [], scrolls: []};
 let responded = false;
 const handlers = {};
 const element = {ready() {}, html(s) { out.html = s; }, text(s) { out.message = s; }, val() {},
@@ -26,6 +26,7 @@ const element = {ready() {}, html(s) { out.html = s; }, text(s) { out.message = 
 const sandbox = {
   console: {log() {}},
   document: {},
+  scrollTo: (x, y) => { out.scrolls.push([x, y]); },
   location: {reload() { out.reloads.push(responded ? 'after_response' : 'before_response'); }},
   $: (target) => (target && target.fakeData) ? {data: (k) => target.fakeData[k]} : element,
   prompt: (message, value) => { out.prompts.push(value); return input.prompt_answer; },
@@ -61,6 +62,7 @@ if (input.signature === 'callback_fourth') {
     record(command, [arg1, arg2, arg3], callback);
   };
 }
+sandbox.window = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(input.script, sandbox);
 vm.runInContext('make_list(' + JSON.stringify(input.items) + ')', sandbox);
@@ -68,17 +70,21 @@ if (input.click) {
   handlers[input.click.selector].call({fakeData: {id: input.click.id}});
   pending.forEach((fn) => fn());
 }
+if (input.rerender) {
+  vm.runInContext('make_list(' + JSON.stringify(input.items) + ')', sandbox);
+}
 process.stdout.write(JSON.stringify(out));
 """
 
 
-def run(items, click=None, prompt_answer=None, command_response=None, signature="callback_sixth"):
+def run(items, click=None, prompt_answer=None, command_response=None, signature="callback_sixth",
+        rerender=False):
     text = TEMPLATE.read_text(encoding="utf-8")
     script = re.search(r'<script type="text/javascript">(.*?)</script>', text, re.S).group(1)
     script = re.sub(r"\{\{.*?\}\}", "", script)
     payload = json.dumps({"script": script, "items": items, "click": click,
                           "prompt_answer": prompt_answer, "command_response": command_response,
-                          "signature": signature})
+                          "signature": signature, "rerender": rerender})
     result = subprocess.run(["node", "-e", HARNESS], input=payload, capture_output=True,
                             text=True, check=True, timeout=30)
     return json.loads(result.stdout)
@@ -149,6 +155,12 @@ class ListScreenCommandTest(unittest.TestCase):
                           signature=signature)
                 self.assertEqual(out["message"], "대상을 찾을 수 없습니다.")
                 self.assertEqual(out["reloads"], [])
+                self.assertEqual(out["scrolls"], [[0, 0]])
+
+    def test_given_error_message_when_list_is_drawn_again_then_message_cleared(self):
+        out = run([item(id=7)], click={"selector": "#nameChangeBtn", "id": 7}, prompt_answer="새 이름",
+                  command_response={"ret": "error", "msg": "대상을 찾을 수 없습니다."}, rerender=True)
+        self.assertEqual(out["message"], "")
 
     def test_given_complete_fails_then_message_shown_without_reload(self):
         for signature in ("callback_sixth", "callback_fourth"):
