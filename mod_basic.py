@@ -1,7 +1,7 @@
 from .setup import *
 from .model import ModelItem
 from .carriers import CARRIERS
-from .text_utils import STATUS_UNKNOWN, first_nonblank, format_message
+from .text_utils import STATUS_UNKNOWN, first_nonblank, format_message, split_track_nos
 import cloudscraper
 import re
 import traceback
@@ -61,11 +61,7 @@ class ModuleBasic(PluginModuleBase):
 
     def process_command(self, command, arg1, arg2, arg3, req):
         ret = {'ret': 'success'}
-        if command == 'test':
-            ret['status'] = 'warn'
-            ret['title'] = '테스트'
-            ret['data'] = '테스트 내용'
-        elif command == 'rename':
+        if command == 'rename':
             id = arg1
             new_name = arg2
             result = self.web_list_model.update({'id': id, 'title': new_name})
@@ -96,12 +92,7 @@ class ModuleBasic(PluginModuleBase):
                     if tracker_cls is None:
                         continue
 
-                    track_nos_raw = ModelItem.get_track_no(site_name)
-                    if not track_nos_raw:
-                        continue
-                    track_nos = [t for t in track_nos_raw.replace(' ', '').split(',') if t]
-                    if not track_nos:
-                        continue
+                    track_nos = split_track_nos(ModelItem.get_track_no(site_name))
 
                     for track_no in track_nos:
                         try:

@@ -239,7 +239,7 @@ class HtmlRegexCarrierTracker(CarrierBase):
             self._html_cache = response.text
         return self._html_cache
 
-    def _apply_datetime(self, d, track_no):
+    def _apply_datetime(self, d):
         if not d:
             return
         if self.datetime_key:
@@ -260,10 +260,10 @@ class HtmlRegexCarrierTracker(CarrierBase):
             # 배송 상태가 갱신되는 경우가 많아서, 이 시점에 매번 경고를 남기면
             # "실제로는 문제없는" 케이스에서도 계속 경고가 뜨게 된다.
             # 정말로 정보를 하나도 못 가져온 경우(둘 다 실패)의 경고는
-            # mod_basic.py::scrap_items에서 한 번만 남긴다.
+            # CarrierBase.track()에서 한 번만 남긴다.
             return None
         info = m.groupdict()
-        self._apply_datetime(info, track_no)
+        self._apply_datetime(info)
         return info
 
     def fetch_tracking(self, scraper, track_no):
@@ -275,7 +275,7 @@ class HtmlRegexCarrierTracker(CarrierBase):
             # fetch_summary와 마찬가지로 여기서는 경고를 남기지 않는다.
             return None
         tracking = matches[0].groupdict() if self.order == 'desc' else matches[-1].groupdict()
-        self._apply_datetime(tracking, track_no)
+        self._apply_datetime(tracking)
         if tracking.get('tracking_location'):
             tracking['tracking_location'] = re.sub(r'<[^>]*>', '', tracking['tracking_location'].strip())
         if tracking.get('tracking_status'):
