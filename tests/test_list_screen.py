@@ -18,15 +18,14 @@ HARNESS = r"""
 const vm = require('vm');
 const fs = require('fs');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-const out = {html: '', message: '', prompts: [], commands: [], reloads: [], scrolls: []};
+const out = {html: '', prompts: [], commands: [], reloads: [], notifies: []};
 let responded = false;
 const handlers = {};
-const element = {ready() {}, html(s) { out.html = s; }, text(s) { out.message = s; }, val() {},
+const element = {ready() {}, html(s) { out.html = s; }, val() {},
                  on(event, selector, fn) { handlers[selector] = fn; }};
 const sandbox = {
   console: {log() {}},
   document: {},
-  scrollTo: (x, y) => { out.scrolls.push([x, y]); },
   location: {reload() { out.reloads.push(responded ? 'after_response' : 'before_response'); }},
   $: (target) => (target && target.fakeData) ? {data: (k) => target.fakeData[k]} : element,
   prompt: (message, value) => { out.prompts.push(value); return input.prompt_answer; },
@@ -63,6 +62,8 @@ if (input.signature === 'callback_fourth') {
   };
 }
 sandbox.window = sandbox;
+// FlaskFarm 기본 알림(스킨을 따르는 알림 상자)
+sandbox.$.notify = (message, options) => { out.notifies.push([message, options && options.type]); };
 vm.createContext(sandbox);
 vm.runInContext(input.script, sandbox);
 vm.runInContext('make_list(' + JSON.stringify(input.items) + ')', sandbox);
@@ -70,21 +71,17 @@ if (input.click) {
   handlers[input.click.selector].call({fakeData: {id: input.click.id}});
   pending.forEach((fn) => fn());
 }
-if (input.rerender) {
-  vm.runInContext('make_list(' + JSON.stringify(input.items) + ')', sandbox);
-}
 process.stdout.write(JSON.stringify(out));
 """
 
 
-def run(items, click=None, prompt_answer=None, command_response=None, signature="callback_sixth",
-        rerender=False):
+def run(items, click=None, prompt_answer=None, command_response=None, signature="callback_sixth"):
     text = TEMPLATE.read_text(encoding="utf-8")
     script = re.search(r'<script type="text/javascript">(.*?)</script>', text, re.S).group(1)
     script = re.sub(r"\{\{.*?\}\}", "", script)
     payload = json.dumps({"script": script, "items": items, "click": click,
                           "prompt_answer": prompt_answer, "command_response": command_response,
-                          "signature": signature, "rerender": rerender})
+                          "signature": signature})
     result = subprocess.run(["node", "-e", HARNESS], input=payload, capture_output=True,
                             text=True, check=True, timeout=30)
     return json.loads(result.stdout)
@@ -146,6 +143,7 @@ class ListScreenCommandTest(unittest.TestCase):
                           prompt_answer="새 이름", command_response={"ret": "success"}, signature=signature)
                 self.assertEqual(out["commands"], [sent])
                 self.assertEqual(out["reloads"], ["after_response"])
+                self.assertEqual(out["notifies"], [])
 
     def test_given_missing_item_when_rename_fails_then_message_shown_without_reload(self):
         for signature in ("callback_sixth", "callback_fourth"):
@@ -153,21 +151,24 @@ class ListScreenCommandTest(unittest.TestCase):
                 out = run([item(id=7)], click={"selector": "#nameChangeBtn", "id": 7}, prompt_answer="새 이름",
                           command_response={"ret": "error", "msg": "대상을 찾을 수 없습니다."},
                           signature=signature)
-                self.assertEqual(out["message"], "대상을 찾을 수 없습니다.")
+                self.assertEqual(out["notifies"], [["<strong>대상을 찾을 수 없습니다.</strong>", "warning"]])
                 self.assertEqual(out["reloads"], [])
-                self.assertEqual(out["scrolls"], [[0, 0]])
 
-    def test_given_error_message_when_list_is_drawn_again_then_message_cleared(self):
-        out = run([item(id=7)], click={"selector": "#nameChangeBtn", "id": 7}, prompt_answer="새 이름",
-                  command_response={"ret": "error", "msg": "대상을 찾을 수 없습니다."}, rerender=True)
-        self.assertEqual(out["message"], "")
+    def test_given_error_message_with_markup_then_notified_as_text(self):
+        out = run([item(id=7)], click={"selector": "#completeBtn", "id": 7},
+                  command_response={"ret": "error", "msg": "<b>실패</b>"})
+        self.assertEqual(out["notifies"], [["<strong>&lt;b&gt;실패&lt;/b&gt;</strong>", "warning"]])
+
+    def test_given_error_without_message_then_default_warning(self):
+        out = run([item(id=7)], click={"selector": "#completeBtn", "id": 7}, command_response={"ret": "error"})
+        self.assertEqual(out["notifies"], [["<strong>처리에 실패했습니다.</strong>", "warning"]])
 
     def test_given_complete_fails_then_message_shown_without_reload(self):
         for signature in ("callback_sixth", "callback_fourth"):
             with self.subTest(signature=signature):
                 out = run([item(id=7)], click={"selector": "#completeBtn", "id": 7},
                           command_response={"ret": "error", "msg": "실패"}, signature=signature)
-                self.assertEqual(out["message"], "실패")
+                self.assertEqual(out["notifies"], [["<strong>실패</strong>", "warning"]])
                 self.assertEqual(out["reloads"], [])
 
     def test_given_callback_without_response_then_reloads_as_before(self):
