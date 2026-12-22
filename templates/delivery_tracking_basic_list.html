@@ -34,7 +34,6 @@
 {{ macros.m_col(1,  macros.m_strong('DB')) }}
 {{ macros.m_row_end() }}
 {{ macros.m_hr_head_bottom() }}
-<div id="command_msg" class="text-danger"></div>
 <div id="list_div"></div>
 <script type="text/javascript">
     let last_list_option = "{{arg['delivery_tracking_item_last_list_option']}}";
@@ -68,7 +67,6 @@ let list_items = [];
 
 function make_list(data) {
     list_items = data;
-    $('#command_msg').text('');
     str = '';
     for (let i = 0; i < data.length; i++) {
         const item = data[i];
@@ -110,12 +108,11 @@ function send_command(command, arg1, arg2, done) {
     }
 }
 
-// 명령 응답이 오류이면 목록 위에 안내를 남기고(목록을 다시 그리면 지운다) 새로고침하지 않는다(새로고침하면 안내가 바로 사라진다).
-// 응답을 받지 못하는 콜백이어도 기존처럼 새로고침한다.
+// 명령 응답이 오류이면 FlaskFarm 기본 알림(설정된 스킨을 따름)으로 경고를 띄우고 새로고침하지 않는다
+// (새로고침하면 알림이 바로 사라진다). 응답을 받지 못하는 콜백이어도 기존처럼 새로고침한다.
 function reload_unless_error(ret) {
     if (ret && ret.ret === 'error') {
-        $('#command_msg').text(ret.msg || '처리에 실패했습니다.');
-        window.scrollTo(0, 0);  // 아래쪽 항목에서 실패해도 목록 위의 안내가 보이게 한다.
+        $.notify('<strong>' + escape_html(ret.msg || '처리에 실패했습니다.') + '</strong>', {type: 'warning'});
         return;
     }
     location.reload();
