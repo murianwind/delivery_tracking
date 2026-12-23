@@ -36,7 +36,8 @@
 {{ macros.m_hr_head_bottom() }}
 <div id="list_div"></div>
 <script type="text/javascript">
-    let last_list_option = "{{arg['delivery_tracking_item_last_list_option']}}";
+    // tojson: 스크립트 안에서는 HTML 엔티티가 해석되지 않으므로 JS 문자열로 안전하게 넣는다.
+    let last_list_option = {{ (arg['delivery_tracking_item_last_list_option'] or '')|tojson }};
 
 $(document).ready(function(){
     tmp = last_list_option.split('|');
