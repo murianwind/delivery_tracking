@@ -22,6 +22,10 @@ import json
 from .setup import *  # noqa: F401,F403  (P, traceback 등 플러그인 공통 객체 사용)
 from .text_utils import has_content, parse_datetime
 
+# 택배사 서버 요청 제한 시간(초). 서버가 연결만 잡고 응답하지 않아도 이 시간이 지나면
+# 예외가 나서 CarrierBase.track()의 예외 처리로 넘어가고, 다음 송장 조회가 이어진다.
+REQUEST_TIMEOUT = 15
+
 
 class CarrierBase:
     name = None
@@ -96,11 +100,11 @@ class JsonApiCarrierTracker(CarrierBase):
     def _request_json(self, scraper, config, track_no):
         method = config.get('method', 'get')
         if method == 'get':
-            response = scraper.get(config['url'].format(track_no=track_no))
+            response = scraper.get(config['url'].format(track_no=track_no), timeout=REQUEST_TIMEOUT)
         else:
             req_data = json.dumps(config['data']).replace('{track_no}', track_no)
             req_data = json.loads(req_data)
-            response = scraper.post(config['url'], data=req_data)
+            response = scraper.post(config['url'], data=req_data, timeout=REQUEST_TIMEOUT)
         return response.json()
 
     @staticmethod
@@ -235,7 +239,7 @@ class HtmlRegexCarrierTracker(CarrierBase):
 
     def _get_html(self, scraper, track_no):
         if self._html_cache is None:
-            response = scraper.get(self.url_template.format(track_no=track_no))
+            response = scraper.get(self.url_template.format(track_no=track_no), timeout=REQUEST_TIMEOUT)
             self._html_cache = response.text
         return self._html_cache
 

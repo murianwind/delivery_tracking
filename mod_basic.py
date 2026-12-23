@@ -127,8 +127,9 @@ class ModuleBasic(PluginModuleBase):
                                 'title': item_name,
                                 'track_no': track_no,
                                 'status': first_nonblank(tracking.get('tracking_status'), info.get('status'), default=STATUS_UNKNOWN),
+                                # 상태와 같은 최신 배송 이벤트의 시간을 먼저 쓴다(요약 시간은 첫 접수 시각일 수 있음).
                                 # 시간을 얻지 못하면 현재 시각으로 채우지 않고 비워 둔다.
-                                'datetime': info.get('datetime') or tracking.get('datetime'),
+                                'datetime': tracking.get('datetime') or info.get('datetime'),
                                 'tracking_location': tracking.get('tracking_location') or ''
                             }
                             update_result = self.web_list_model.update(update_data)

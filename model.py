@@ -43,6 +43,10 @@ class ModelItem(ModelBase):
 
         else:
             already_item = cls.get_by_track_no(data['track_no'], data.get('site_name'))
+            if already_item is None:
+                # DB 조회 실패(None)는 '항목 없음'(빈 목록)과 다르다. 새 항목으로 보면 이미 있는
+                # 택배를 한 번 더 등록하고 '추적 시작' 알림을 보내므로 이번에는 건너뛴다.
+                return {'code': 'skip'}
 
         # 사이트 파싱 실패 등으로 상태값을 얻지 못한 경우(None) DB를 건드리지 않고 건너뛴다.
         # (기존에는 None 상태가 그대로 흘러가 '완료' in data['status'] 에서 TypeError 발생)
@@ -51,21 +55,22 @@ class ModelItem(ModelBase):
 
         if already_item:
             db_item = already_item[0]
+            if db_item.alarm_status:
+                # 이미 완료(자동 감지 또는 목록의 '배송완료' 버튼)된 건이다. 자동 제거 전에 열어 둔 설정 화면을
+                # 저장하는 등으로 번호가 다시 들어왔으면, 택배사 문구와 관계없이 알림 없이 설정에서 다시 뺀다.
+                # (같은 번호를 새 택배로 추적하려면 목록에서 이전 항목을 삭제한 뒤 다시 넣는다.)
+                if db_item.status == data['status']:
+                    cls._fill_missing_time(db_item, data)
+                cls._remove_tracking_no(db_item.site_name, data['track_no'])
+                return {'code': 'skip'}
             # 이번 조회에서 상태 문구를 얻지 못했으면(일시 오류 등) 이미 알고 있는 상태를 덮어쓰지 않는다.
             if data['status'] == STATUS_UNKNOWN:
                 return {'code': 'skip'}
             is_terminal = is_delivered(data['status'])
 
             if is_terminal:
-                # 이미 완료 처리(알림까지 발송)된 건이면 재알림하지 않는다.
-                # 기존 코드는 '이전 상태 == 이번 상태'일 때만 완료로 판단했는데,
-                # 완료 문구가 처음 나타나는 시점엔 이전 상태와 다르므로 이 조건을 못 타
-                # 1) 상태변경 알림 -> 2) 다음 폴링에서 완료 알림 이 두 번 발송되는 문제가 있었다.
                 # 완료 문구가 감지되면(이전 상태와 같은지 여부와 무관하게) 즉시 완료 처리한다.
-                if db_item.alarm_status and db_item.status == data['status']:
-                    cls._fill_missing_time(db_item, data)
-                    return {'code': 'skip'}
-
+                # '이전 상태 == 이번 상태'일 때만 완료로 보면 상태변경 알림과 완료 알림이 두 번 나간다.
                 db_item.site_name = data['site_name']
                 db_item.status = data['status']
                 db_item.datetime = data['datetime']
