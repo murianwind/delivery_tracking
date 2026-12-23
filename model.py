@@ -43,6 +43,10 @@ class ModelItem(ModelBase):
 
         else:
             already_item = cls.get_by_track_no(data['track_no'], data.get('site_name'))
+            if already_item is None:
+                # DB 조회 실패(None)는 '항목 없음'(빈 목록)과 다르다. 새 항목으로 보면 이미 있는
+                # 택배를 한 번 더 등록하고 '추적 시작' 알림을 보내므로 이번에는 건너뛴다.
+                return {'code': 'skip'}
 
         # 사이트 파싱 실패 등으로 상태값을 얻지 못한 경우(None) DB를 건드리지 않고 건너뛴다.
         # (기존에는 None 상태가 그대로 흘러가 '완료' in data['status'] 에서 TypeError 발생)
@@ -64,6 +68,8 @@ class ModelItem(ModelBase):
                 # 완료 문구가 감지되면(이전 상태와 같은지 여부와 무관하게) 즉시 완료 처리한다.
                 if db_item.alarm_status and db_item.status == data['status']:
                     cls._fill_missing_time(db_item, data)
+                    # 자동 제거 전에 열어 둔 설정 화면을 저장하는 등으로 번호가 다시 들어왔으면 다시 뺀다.
+                    cls._remove_tracking_no(db_item.site_name, data['track_no'])
                     return {'code': 'skip'}
 
                 db_item.site_name = data['site_name']

@@ -40,10 +40,10 @@ class FakeScraper:
                 return FakeResponse(body)
         raise AssertionError(f"예상하지 못한 요청: {url}")
 
-    def get(self, url):
+    def get(self, url, **kwargs):
         return self._pick(url)
 
-    def post(self, url, data=None):
+    def post(self, url, data=None, **kwargs):
         return self._pick(url)
 
 
