@@ -78,7 +78,8 @@ process.stdout.write(JSON.stringify(out));
 def run(items, click=None, prompt_answer=None, command_response=None, signature="callback_sixth"):
     text = TEMPLATE.read_text(encoding="utf-8")
     script = re.search(r'<script type="text/javascript">(.*?)</script>', text, re.S).group(1)
-    script = re.sub(r"\{\{.*?\}\}", "", script)
+    # 템플릿 값 자리({{ ...|tojson }})는 빈 문자열 JSON으로 채운다.
+    script = re.sub(r"\{\{.*?\}\}", '""', script)
     payload = json.dumps({"script": script, "items": items, "click": click,
                           "prompt_answer": prompt_answer, "command_response": command_response,
                           "signature": signature})

@@ -53,8 +53,6 @@ class ModuleBasic(PluginModuleBase):
                 self.get_scheduler_name())
             arg['is_running'] = F.scheduler.is_running(
                 self.get_scheduler_name())
-        if sub == 'list':
-            arg = self.web_list_model.get_list()
         # 템플릿은 site_map의 key(택배사 이름)만 순회하므로, 트래커 클래스가 담긴
         # CARRIERS 딕셔너리를 넘겨줘도 기존 템플릿을 그대로 쓸 수 있다.
         return render_template(f'{P.package_name}_{self.name}_{sub}.html', arg=arg, site_map=CARRIERS)

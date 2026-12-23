@@ -1,7 +1,22 @@
-<link rel="manifest" href="{{url_for('delivery_tracking.static', filename='manifest.json')}}">
-<meta name="theme-color" content="#317EFB"/>
 {% extends "base.html" %}
 {% block content %}
+<script type="text/javascript">
+    // extends 앞에 둔 태그는 문서 선언보다 먼저 출력되므로, manifest와 theme-color는 head에 직접 넣는다.
+    (function () {
+        if (!document.querySelector('link[rel="manifest"]')) {
+            const link = document.createElement('link');
+            link.rel = 'manifest';
+            link.href = "{{url_for('delivery_tracking.static', filename='manifest.json')}}";
+            document.head.appendChild(link);
+        }
+        if (!document.querySelector('meta[name="theme-color"]')) {
+            const meta = document.createElement('meta');
+            meta.name = 'theme-color';
+            meta.content = '#317EFB';
+            document.head.appendChild(meta);
+        }
+    })();
+</script>
 {{ macros.m_button_group([['globalSettingSaveBtn', '설정 저장'], ['globalOneExecuteBtn', '1회 실행'], ['globalImmediatelyExecuteBtn', '즉시 실행']])}}
 {{ macros.m_row_start('5') }}
 {{ macros.m_row_end() }}
