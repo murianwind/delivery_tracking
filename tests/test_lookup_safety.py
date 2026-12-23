@@ -142,6 +142,44 @@ class CompletedNumberReaddedTest(unittest.TestCase):
         self.assertEqual(model.P.ModelSetting.get("tracking_no_대한통운"), "5678")
 
 
+    def test_given_manually_completed_number_back_and_carrier_delivered_then_removed_without_notification(self):
+        item = stored_item("배송이 완료되었습니다. (수동 처리)", alarm_status=True)
+        model = load_model([item], "1234,5678")
+        result = model.ModelItem.update(update_data("배송완료"))
+        self.assertEqual(result["code"], "skip")
+        self.assertEqual(item.status, "배송이 완료되었습니다. (수동 처리)")
+        self.assertEqual(model.P.ModelSetting.get("tracking_no_대한통운"), "5678")
+
+    def test_given_manually_completed_number_back_and_carrier_in_transit_then_kept_completed(self):
+        item = stored_item("배송이 완료되었습니다. (수동 처리)", alarm_status=True)
+        model = load_model([item], "1234,5678")
+        result = model.ModelItem.update(update_data("배송출발"))
+        self.assertEqual(result["code"], "skip")
+        self.assertEqual(item.status, "배송이 완료되었습니다. (수동 처리)")
+        self.assertTrue(item.alarm_status)
+        self.assertEqual(item.saves, 0)
+        self.assertEqual(model.P.ModelSetting.get("tracking_no_대한통운"), "5678")
+
+    def test_given_completed_number_back_and_status_unknown_then_removed(self):
+        item = stored_item("배송완료", alarm_status=True)
+        model = load_model([item], "1234,5678")
+        self.assertEqual(model.ModelItem.update(update_data("상태정보없음"))["code"], "skip")
+        self.assertEqual(model.P.ModelSetting.get("tracking_no_대한통운"), "5678")
+
+    def test_given_manually_completed_number_back_then_scheduler_sends_no_notification(self):
+        item = stored_item("배송이 완료되었습니다. (수동 처리)", alarm_status=True)
+        settings = {f"use_site_{s}": "False" for s in SITES}
+        settings.update({"use_site_대한통운": "True", "tracking_no_대한통운": "1234",
+                         "use_delivery_tracking_alarm": "True", "alarm_message_template": "",
+                         "alarm_message_template_end": ""})
+        mod_basic = flaskfarm_stub.load("mod_basic", settings)
+        mod_basic.ModelItem.get_by_track_no = classmethod(lambda cls, track_no, site_name=None: [item])
+        mod_basic.cloudscraper.create_scraper = lambda: FakeScraper(RESPONSES["대한통운"])
+        mod_basic.ModuleBasic(mod_basic.P).scrap_items()
+        self.assertEqual(flaskfarm_stub.FakeToolNotify.sent, [])
+        self.assertEqual(mod_basic.P.ModelSetting.get("tracking_no_대한통운"), "")
+
+
 class LookupFailureTest(unittest.TestCase):
     def test_given_db_lookup_fails_then_not_registered_as_new(self):
         model = load_model(None, "1234")
