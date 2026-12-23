@@ -1,5 +1,5 @@
 from .setup import *
-from sqlalchemy import and_, desc, func, not_, or_
+from sqlalchemy import desc
 from datetime import datetime
 from .text_utils import STATUS_UNKNOWN, is_delivered, parse_datetime, split_track_nos
 class ModelItem(ModelBase):

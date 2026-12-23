@@ -66,33 +66,6 @@
 </form>
 
 <script type="text/javascript">
-    function urlBase64ToUint8Array(base64String) {
-        const padding = '='.repeat((4 - base64String.length % 4) % 4);
-        const base64 = (base64String + padding)
-            .replace(/\-/g, '+')
-            .replace(/_/g, '/')  ;
-        const rawData = window.atob(base64);
-        return Uint8Array.from([...rawData].map((char) => char.charCodeAt(0)));
-    }
-    async function registerServiceWorker() {
-        return await navigator.serviceWorker
-            .register('{{ url_for("delivery_tracking.static", filename="service-worker.js") }}')
-            .then(function (registration) {
-            console.log('Service worker successfully registered.');
-            return registration;
-            // return registration.pushManager.subscribe({
-            //     userVisibleOnly: true,
-            //     applicationServerKey: server_key
-            // }).then(subs=>{
-            //     console.log(subs);
-            // });
-            // })
-            // .catch(function (err) {
-            // console.error('Unable to register service worker.', err);
-            });
-    }
-
-
 $(document).ready(function(){
     {% for site_name in site_map %}
         $(`#use_site_{{site_name}}`).off('change').on('change',(evt)=>{
@@ -104,32 +77,6 @@ $(document).ready(function(){
         });
         $(`#use_site_{{site_name}}`).change();
     {% endfor %}
-    $('#use_hotdeal_keyword_alarm').change(evt => {
-        if ($(evt.currentTarget).prop('checked') === true) {
-            $('#use_delivery_tracking').prop('checked', false);
-            $('#use_delivery_tracking').change();
-        }
-    });
-    $('#use_delivery_tracking').change(evt=>{
-        if ($(evt.currentTarget).prop('checked') === true) {
-            $('#use_hotdeal_keyword_alarm').prop('checked', false);
-            $('#use_hotdeal_keyword_alarm').change();
-
-        }
-
-    });
-    $('#use_hotdeal_web_push').change(evt=>{
-        if($('#use_hotdeal_web_push').prop('checked') === true) {
-        $('#btnWebPushInit').css('display', 'block');
-        $('#btnAllowWebPushThisDevice').css('display', 'block');
-        } else {
-            $('#btnWebPushInit').css('display', 'none');
-            $('#btnAllowWebPushThisDevice').css('display', 'none');
-        }
-    });
-    
-   
-    
 });
 
 </script>

@@ -26,24 +26,15 @@ class ModuleBasic(PluginModuleBase):
             f'{self.name}_db_delete_day': '7',
             f'{self.name}_db_auto_delete': 'False',
             f'{P.package_name}_item_last_list_option': '',
-            f'notify_mode': 'always',
             f'use_delivery_tracking_alarm': 'True',
-            f'use_site_대한통운' : 'True',
-            f'use_site_경동택배' : 'True',
-            f'use_site_한진택배' : 'True',
-            f'use_site_우체국택배' : 'True',
-            f'use_site_롯데택배' : 'True',
-            f'use_site_로젠택배' : 'True',
-            f'tracking_no_대한통운' : '',
-            f'tracking_no_경동택배' : '',
-            f'tracking_no_한진택배' : '',
-            f'tracking_no_우체국택배' : '',
-            f'tracking_no_롯데택배' : '',
-            f'tracking_no_로젠택배' : '',
             'alarm_message_template' : '',
             'alarm_message_template_start' : '',
             'alarm_message_template_end' : ''
         }
+        # 택배사별 설정 키는 CARRIERS에서 만든다. 택배사를 추가할 때 carriers.py만 고치면 된다.
+        for site_name in CARRIERS:
+            self.db_default[f'use_site_{site_name}'] = 'True'
+            self.db_default[f'tracking_no_{site_name}'] = ''
         self.web_list_model = ModelItem
 
     def process_menu(self, sub, req):
@@ -81,15 +72,11 @@ class ModuleBasic(PluginModuleBase):
 
     def scrap_items(self):
         try:
-            sites = [key.split('_')[-1] for key in list(self.db_default.keys()) if key.startswith('use_site_')]
-            use_delivery_sites = [key.split('_')[-1] for key in sites if P.ModelSetting.get(f'use_site_{key}') == 'True']
+            use_delivery_sites = [name for name in CARRIERS if P.ModelSetting.get(f'use_site_{name}') == 'True']
 
             for site_name in use_delivery_sites:
                 try:
-                    tracker_cls = CARRIERS.get(site_name)
-                    if tracker_cls is None:
-                        continue
-
+                    tracker_cls = CARRIERS[site_name]
                     track_nos = split_track_nos(ModelItem.get_track_no(site_name))
 
                     for track_no in track_nos:
