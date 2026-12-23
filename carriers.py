@@ -16,6 +16,7 @@ process_datetime 등)이 그 딕셔너리를 조건문으로 해석하는 구조
 공통 로직(JSON API 방식, HTML 정규식 방식)은 각각 베이스 클래스에 있고,
 실제 택배사 클래스는 URL/정규식/키 매핑 같은 '데이터'만 클래스 속성으로 선언하면 된다.
 """
+import html
 import re
 import json
 
@@ -237,6 +238,18 @@ class HtmlRegexCarrierTracker(CarrierBase):
     def __init__(self):
         self._html_cache = None
 
+    @staticmethod
+    def _clean_values(d):
+        """정규식으로 뽑은 HTML 조각을 화면·알림에 쓸 글자로 바꾼다.
+
+        태그를 먼저 지운 뒤 엔티티(&amp;, &nbsp; 등)를 글자로 바꾼다. 순서가 바뀌면 &lt;문앞&gt; 같은
+        글자가 태그로 보여 지워진다. 화면은 이 값을 다시 이스케이프해서 보여 준다.
+        """
+        for key, value in d.items():
+            if isinstance(value, str):
+                d[key] = html.unescape(re.sub(r'<[^>]*>', '', value)).replace('\xa0', ' ').strip()
+        return d
+
     def _get_html(self, scraper, track_no):
         if self._html_cache is None:
             response = scraper.get(self.url_template.format(track_no=track_no), timeout=REQUEST_TIMEOUT)
@@ -266,7 +279,7 @@ class HtmlRegexCarrierTracker(CarrierBase):
             # 정말로 정보를 하나도 못 가져온 경우(둘 다 실패)의 경고는
             # CarrierBase.track()에서 한 번만 남긴다.
             return None
-        info = m.groupdict()
+        info = self._clean_values(m.groupdict())
         self._apply_datetime(info)
         return info
 
@@ -278,16 +291,11 @@ class HtmlRegexCarrierTracker(CarrierBase):
         if not matches:
             # fetch_summary와 마찬가지로 여기서는 경고를 남기지 않는다.
             return None
-        tracking = matches[0].groupdict() if self.order == 'desc' else matches[-1].groupdict()
+        latest = matches[0] if self.order == 'desc' else matches[-1]
+        # 한진택배 등 일부 사이트는 상태 문구를 <strong>배송완료</strong>하였습니다. 처럼 태그로 감싸서
+        # 내려준다. 태그를 벗기지 않으면 목록·알림에 태그가 그대로 보인다.
+        tracking = self._clean_values(latest.groupdict())
         self._apply_datetime(tracking)
-        if tracking.get('tracking_location'):
-            tracking['tracking_location'] = re.sub(r'<[^>]*>', '', tracking['tracking_location'].strip())
-        if tracking.get('tracking_status'):
-            # 한진택배 등 일부 사이트는 상태 문구를 <strong>배송완료</strong>하였습니다. 처럼
-            # 태그로 감싸서 내려준다. tracking_location과 동일하게 태그를 벗겨내지 않으면
-            # 목록/알림에 '완료'라는 글자는 정상 포함되어 있어도(감지는 됨) 화면에 태그가
-            # 그대로 노출된다.
-            tracking['tracking_status'] = re.sub(r'<[^>]*>', '', tracking['tracking_status'].strip())
         return tracking
 
 

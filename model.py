@@ -167,10 +167,6 @@ class ModelItem(ModelBase):
             return {'ret': 'error', 'msg': str(e)}
 
     @classmethod
-    def get_list(cls):
-        ret = super().get_list(by_dict=True)
-        return ret
-    @classmethod
     def _query_all(cls, **filters):
         """filter_by(**filters) 결과를 최근순으로 돌려준다. 조회에 실패하면 로그를 남기고 None."""
         try:
