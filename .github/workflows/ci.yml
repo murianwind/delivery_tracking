@@ -49,6 +49,20 @@ jobs:
       - run: pip install -r .github/scripts/requirements.txt
       - run: python -m unittest discover -s .github/scripts -p "test_*.py" -v
 
+  # 단위 테스트는 cloudscraper를 가짜 모듈로 바꾸므로, 실제 의존성(requirements.txt)은 여기서 설치해 쓰는 대로 만들어지는지 본다.
+  # Dependabot이 cloudscraper를 올리는 PR도 이 검사로 새 버전을 확인한다.
+  deps:
+    name: deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.10"
+      - run: pip install -r requirements.txt
+      - run: python -c "import cloudscraper; cloudscraper.create_scraper()"
+
   unit-test:
     name: unit-test
     runs-on: ubuntu-latest

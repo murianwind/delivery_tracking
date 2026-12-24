@@ -43,7 +43,8 @@ pip install -r requirements.txt
 ## 개발
 
 - 개발과 PR은 `dev` 브랜치에서 합니다. PR을 만들 때 대상(base) 브랜치를 `dev`로 골라 주세요.
-- `dev`에 머지되면 GitHub Actions가 검사를 통과한 내용을 `main`에 새 커밋으로 반영합니다. 이때 `.github`와 `tests`는 빠집니다.
+- `dev`에 머지되면 GitHub Actions가 검사를 통과한 내용을 `main`에 새 커밋으로 반영합니다. 이때 `.github`(Dependabot 설정 `.github/dependabot.yml`만 남김)와 `tests`는 빠집니다.
+- Dependabot 갱신 PR은 `dev`로 올라옵니다. 보안 갱신 PR이 `main`으로 오면 머지하지 말고 닫은 뒤, 같은 변경을 `dev`에 반영해 주세요.
 - `main`은 FlaskFarm이 설치·업데이트하는 배포본이므로 직접 커밋하지 않습니다. `main`에 배포 커밋이 아닌 커밋이 있으면 반영이 멈춥니다. 그때는 그 변경을 `dev`로 옮긴 뒤 아래를 실행하고, 최신 `dev`의 publish-main 실행을 다시 돌려 주세요.
 
 ```bash
