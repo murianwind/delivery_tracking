@@ -130,6 +130,19 @@ class PublishMainTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.main_files(), [".gitignore", "mod_basic.py"])
 
+    def test_given_dependabot_config_on_dev_then_only_it_stays_in_main_github(self):
+        # Given: dev에 Dependabot 설정(.github/dependabot.yml)이 있다
+        write(os.path.join(self.seed, ".github", "dependabot.yml"), "version: 2\n")
+        git(self.seed, "add", "-A")
+        git(self.seed, "commit", "-qm", "dependabot")
+        git(self.seed, "push", "-q", "origin", "HEAD:dev")
+        # When
+        result = self.publish(git(self.seed, "rev-parse", "HEAD"))
+        # Then: Dependabot은 기본 브랜치(main)의 설정만 읽으므로 .github 중 이 파일만 main에 남는다
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.main_files(), [".github/dependabot.yml", ".gitignore", "mod_basic.py", "seed.db"])
+        self.assertEqual(git(self.origin, "show", "main:.github/dependabot.yml"), "version: 2")
+
     def assert_direct_commit_blocks_publish(self, files):
         # Given: 배포 커밋 뒤에 main에 직접 넣은 커밋이 있다
         self.assertEqual(self.publish(git(self.seed, "rev-parse", "HEAD")).returncode, 0)
