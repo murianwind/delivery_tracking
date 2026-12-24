@@ -2,9 +2,12 @@
 # 옵션 설명: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 # 개발은 dev에서 하므로 PR은 dev로 올린다(target-branch). Dependabot은 기본 브랜치(main)의 이 파일만 읽으므로,
 # publish_main.sh가 dev를 main에 반영할 때 .github 중 이 파일만 main에 남긴다.
+# target-branch는 버전 갱신에만 적용되어, 보안 갱신 PR은 main으로 올 수 있다(저장소 설정에서 보안 갱신을 켰을 때).
+# main 대상 Dependabot PR은 머지하지 말고 닫은 뒤 같은 변경을 dev에 반영한다(main에 머지하면 다음 반영이 멈춘다).
 version: 2
 updates:
   # requirements.txt(플러그인 의존성)와 .github/scripts/requirements.txt(설정 검사 스크립트)의 버전을 올린다.
+  # 플러그인 의존성 갱신은 CI의 deps 검사가 실제로 설치해 확인한다.
   - package-ecosystem: "pip"
     directories:
       - "/"
