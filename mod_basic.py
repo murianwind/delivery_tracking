@@ -118,8 +118,7 @@ class ModuleBasic(PluginModuleBase):
                                 'tracking_location': tracking.get('tracking_location') or ''
                             }
                             update_result = self.web_list_model.update(update_data)
-                            if 'code' in update_result:
-                                self.process_discord_data(update_data, update_result)
+                            self.process_discord_data(update_data, update_result)
                         except Exception as e:
                             P.logger.error(f'택배 추적 중 오류 발생 - {site_name} / {track_no}: {str(e)}')
                             P.logger.error(traceback.format_exc())
@@ -131,7 +130,8 @@ class ModuleBasic(PluginModuleBase):
             P.logger.error(traceback.format_exc())
 
     def process_discord_data(self, update_data, update_result):
-        code = update_result.get('code') if isinstance(update_result, dict) else update_result
+        # update_result는 model.update()의 반환값이며, 모든 반환 경로에 'code'가 있다.
+        code = update_result['code']
         if P.ModelSetting.get_bool('use_delivery_tracking_alarm') is False or code == 'skip':
             return
 
@@ -140,7 +140,7 @@ class ModuleBasic(PluginModuleBase):
         # 이름을 바꿔도 디스코드 메시지에는 반영되지 않는 문제가 있었다.
         # 값이 없는 칸(시간 등)은 알림에 'None' 대신 빈 칸으로 넣는다.
         display_data = {key: ('' if value is None else value) for key, value in update_data.items()}
-        if isinstance(update_result, dict) and update_result.get('title'):
+        if update_result.get('title'):
             display_data['title'] = update_result['title']
 
         message = NOTIFY_MESSAGES.get(code)
