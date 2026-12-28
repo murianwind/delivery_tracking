@@ -100,5 +100,34 @@ class UpdateCompletionTest(unittest.TestCase):
         self.assertEqual(item.saves, 0)
 
 
+class UpdateResultContractTest(unittest.TestCase):
+    """scrap_items와 process_discord_data는 update()의 결과를 'code'를 가진 dict로 바로 읽는다."""
+
+    def test_given_each_update_path_then_result_has_code(self):
+        def done_item():
+            item = stored_item("배송완료")
+            item.alarm_status = True
+            return item
+
+        rename = {"id": 1, "title": "새 이름"}
+        cases = [
+            ("error", [], rename),
+            ("rename", [stored_item("집화처리")], rename),
+            ("skip", None, update_data("배송중")),
+            ("skip", [stored_item("집화처리")], update_data(None)),
+            ("skip", [done_item()], update_data("배송완료")),
+            ("skip", [stored_item("배송중")], update_data("상태정보없음")),
+            ("remove", [stored_item("배송중")], update_data("배송완료")),
+            ("skip", [stored_item("배송중")], update_data("배송중")),
+            ("update", [stored_item("집화처리")], update_data("배송중")),
+            ("insert", [], update_data("배송중")),
+        ]
+        for number, (code, stored, data) in enumerate(cases):
+            with self.subTest(number=number, code=code):
+                model = load_model(stored)
+                model.ModelItem.get_by_id = classmethod(lambda cls, id: stored)
+                self.assertEqual(model.ModelItem.update(data)["code"], code)
+
+
 if __name__ == "__main__":
     unittest.main()
